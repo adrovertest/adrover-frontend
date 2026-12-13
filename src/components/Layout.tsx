@@ -8,6 +8,7 @@ import { BrandLogo } from "./BrandLogo";
 import "./NavigationLogo.css";
 import { ClientAccessNotice } from "./ClientAccessNotice";
 import { getClientAccess } from "../lib/clientAccess";
+import { PortalGreeting } from "./PortalGreeting";
 
 const navigation = [
   ["index.html", "Home"],
@@ -89,6 +90,9 @@ export function Layout({
               height="550"
             />
           </a>
+          <PortalGreeting
+            portal={isAdmin ? "admin" : isDriver ? "driver" : "advertiser"}
+          />
           <div className="portal-topbar-info">
             <span className="portal-topbar-badge">
               <span aria-hidden="true" />

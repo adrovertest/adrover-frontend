@@ -181,7 +181,7 @@ export function Payments() {
           {loading ? (
             <p role="status">Loading your payment history…</p>
           ) : error ? (
-            <div role="alert">
+            <div className="error" role="alert">
               <p>{error}</p>
               <button
                 className="button yellow small"

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("pricing uses plays and days without a cab selector and sends the estimate", async ({ page }) => {
-  await page.route("**/api/inquiries", (route) => route.fulfill({ status: 200, json: { success: true } }));
+  await page.route("**/api/inquiries", (route) => route.fulfill({ status: 200, json: { status: "accepted" } }));
   await page.goto("pricing/#planner");
   await expect(page.locator("#vehicle-count")).toHaveCount(0);
   await expect(page.locator("#planner")).not.toContainText(/number of cabs|choose 10|house ad|inclusive start date/i);
@@ -50,4 +50,30 @@ test("pricing uses plays and days without a cab selector and sends the estimate"
   expect(body.message).toContain("Please contact me.");
   expect(body.message).not.toContain("Requested fleet");
   await expect(page.locator("#enquiry-status")).toHaveText("Enquiry sent successfully.");
+});
+
+test("enquiry reports notification failures and validation errors honestly", async ({ page }) => {
+  let outcome = "saved_notification_failed";
+  await page.route("**/api/inquiries", (route) => outcome === "invalid"
+    ? route.fulfill({ status: 400, json: { errors: { phone: ["Enter a valid phone number."] } } })
+    : route.fulfill({ json: { status: outcome } }));
+  await page.goto("contact/");
+  const fill = async () => {
+    await page.getByLabel("Your name").fill("Test Customer");
+    await page.getByLabel("Business name").fill("Test Business");
+    await page.getByLabel("Work email").fill("customer@example.com");
+    await page.getByLabel("Campaign objective").selectOption({ label: "Introduce my business" });
+  };
+  await fill();
+  await page.getByRole("button", { name: "Submit enquiry" }).click();
+  await expect(page.locator("#enquiry-status")).toContainText("saved, but the email notification");
+  outcome = "simulated";
+  await fill();
+  await page.getByRole("button", { name: "Submit enquiry" }).click();
+  await expect(page.locator("#enquiry-status")).toContainText("test mode. No email was sent");
+  outcome = "invalid";
+  await fill();
+  await page.getByRole("button", { name: "Submit enquiry" }).click();
+  await expect(page.locator(".enquiry-form .error").last()).toContainText("Enter a valid phone number.");
+  await expect(page.getByLabel("Your name")).toHaveValue("Test Customer");
 });

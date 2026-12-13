@@ -32,32 +32,38 @@ async function sendEnquiry(payload: EnquiryRequest) {
       body: JSON.stringify(payload),
     });
   } catch {
-    throw new Error("Unable to reach the enquiry service. Please try again.");
+    throw new Error("Could not confirm your enquiry. It may have been saved; contact the team before submitting again.");
   }
 
-  if (response.ok) return;
-
-  let message = "The enquiry could not be sent.";
-  const responseText = await response.text();
-  if (responseText.trim()) {
-    try {
-      const result: unknown = JSON.parse(responseText);
-      if (
-        typeof result === "object" &&
-        result !== null &&
-        "message" in result &&
-        typeof result.message === "string" &&
-        result.message.trim()
-      ) {
-        message = result.message;
-      } else {
-        message = responseText;
-      }
-    } catch {
-      message = responseText;
+  if (response.ok) {
+    let result: unknown;
+    try { result = await response.json(); }
+    catch { throw new Error("Could not confirm your enquiry. It may have been saved; contact the team before submitting again."); }
+    if (typeof result === "object" && result !== null && "status" in result) {
+      if (result.status === "accepted") return "Enquiry sent successfully.";
+      if (result.status === "saved_notification_failed") return "Your enquiry was saved, but the email notification could not be confirmed. Please do not submit it again.";
+      if (result.status === "simulated") return "Your enquiry was saved in test mode. No email was sent.";
     }
+    throw new Error("The server did not confirm the enquiry status. Please contact the team before trying again.");
   }
 
+  if (response.status >= 500) {
+    throw new Error("Could not confirm your enquiry. It may have been saved; contact the team before submitting again.");
+  }
+  let message = "Please check your enquiry and try again.";
+  try {
+    const result: unknown = await response.json();
+    if (typeof result === "object" && result !== null) {
+      if ("message" in result && typeof result.message === "string" && result.message.trim()) message = result.message;
+      else if ("errors" in result && typeof result.errors === "object" && result.errors !== null) {
+        const errors = Object.values(result.errors).flat();
+        const first = errors.find((error): error is string => typeof error === "string");
+        if (first) message = first;
+      }
+    }
+  } catch {
+    message = `The enquiry could not be submitted (HTTP ${response.status}).`;
+  }
   throw new Error(message);
 }
 
@@ -120,7 +126,7 @@ export function EnquiryForm() {
 
     setIsSending(true);
     try {
-      await sendEnquiry({
+      const confirmation = await sendEnquiry({
         name,
         business,
         email: value("email"),
@@ -130,7 +136,7 @@ export function EnquiryForm() {
         format,
       });
       form.reset();
-      setStatus("Enquiry sent successfully.");
+      setStatus(confirmation);
     } catch (submitError) {
       setError(
         submitError instanceof Error
@@ -185,7 +191,7 @@ export function EnquiryForm() {
           />
         </div>
         <div className="field">
-          <label htmlFor="work-email">Work email</label>
+          <label htmlFor="work-email">Work email *</label>
           <input
             id="work-email"
             name="email"
@@ -193,11 +199,11 @@ export function EnquiryForm() {
             required
             maxLength={254}
             autoComplete="email"
-            placeholder="Optional email address"
+            placeholder="Your email address"
           />
         </div>
         <div className="field">
-          <label htmlFor="contact-phone">Phone / WhatsApp *</label>
+          <label htmlFor="contact-phone">Phone / WhatsApp (optional)</label>
           <input
             id="contact-phone"
             name="phone"

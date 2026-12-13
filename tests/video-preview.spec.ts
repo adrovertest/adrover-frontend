@@ -126,8 +126,39 @@ test("Register saves its campaign with the account and uploads immediately with 
     await route.fulfill({ json: { success: true, data: draft } });
   });
   const requests: { endpoint: string; body: unknown }[] = [];
+  const otpRequests: string[] = [];
+  await page.route("**/api/v1/auth/email-otp/send", async (route) => {
+    const email = route.request().postDataJSON().email;
+    otpRequests.push(email);
+    if (email === "existing@example.com") {
+      await route.fulfill({ status: 409, json: { message: "This email is already registered. Sign in to continue." } });
+    } else if (email === "unavailable@example.com") {
+      await route.fulfill({
+        status: 503,
+        json: { error: { message: "Email unavailable" } },
+      });
+    } else {
+      await route.fulfill({ json: { success: true } });
+    }
+  });
   let loginAttempts = 0;
   let registerAttempts = 0;
+  await page.route("**/api/v1/auth/registration/check-contact", async (route) => {
+    const { email, phone } = route.request().postDataJSON();
+    await route.fulfill(email === "existing@example.com"
+      ? { status: 409, json: { message: "This email is already registered. Sign in to continue." } }
+      : phone === "919000000099"
+        ? { status: 409, json: { message: "This mobile number is already registered. Use another number or sign in." } }
+        : { json: { success: true } });
+  });
+  await page.route("**/api/v1/auth/email-otp/verify", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.code !== "123456") {
+      await route.fulfill({ status: 400, json: { success: false, message: "Invalid or expired email verification code." } });
+    } else {
+      await route.fulfill({ json: { success: true } });
+    }
+  });
   await page.route("**/api/v1/auth/*", async (route) => {
     const endpoint = new URL(route.request().url()).pathname;
     requests.push({ endpoint, body: route.request().postDataJSON() });
@@ -192,7 +223,9 @@ test("Register saves its campaign with the account and uploads immediately with 
   await expect(planSelection.locator("#summary-days")).toBeVisible();
   await expect(planSelection.locator("#summary-daily-plays")).toBeVisible();
   await page.locator("#summary-daily-plays").fill("2500");
-  await expect(page.locator("#summary-pricing-error")).toContainText("multiples of 1,000");
+  await expect(page.locator("#summary-pricing-error")).toContainText(
+    "multiples of 1,000",
+  );
   await page.locator("#summary-daily-plays").fill("1000");
   await page.locator("#summary-days").fill("14");
   await expect(page.locator("#summary-price")).toHaveText("₹4,200");
@@ -273,7 +306,9 @@ test("Register saves its campaign with the account and uploads immediately with 
       "base64",
     ),
   });
-  const continueButton = page.getByRole("button", { name: /Continue to advertiser details/ });
+  const continueButton = page.getByRole("button", {
+    name: /Continue to advertiser details/,
+  });
   await expect(continueButton).toBeEnabled();
   await page.locator("#summary-daily-plays").fill("2500");
   await expect(continueButton).toBeDisabled();
@@ -294,7 +329,53 @@ test("Register saves its campaign with the account and uploads immediately with 
   ).toHaveCount(0);
   await page.getByLabel("Full name *").fill("Test Advertiser");
   await page.getByLabel("Business / brand *").fill("Test Brand");
+  await page.getByLabel("Email (username) *").fill("existing@example.com");
+  await page.getByLabel("Email (username) *").blur();
+  await expect(page.locator("#email-otp-error")).toContainText("already registered");
+  expect(otpRequests).toHaveLength(0);
+  await page.getByLabel("Mobile number *").fill("919000000099");
+  await page.getByLabel("Mobile number *").blur();
+  await expect(page.locator("#registration-phone-status")).toContainText("already registered");
+  await page.getByLabel("Mobile number *").fill("919876543210");
+  await page.getByLabel("Mobile number *").blur();
+  await expect(page.locator("#registration-phone-status")).toHaveCount(0);
+  await page.getByLabel("Email (username) *").fill("unavailable@example.com");
+  await page.getByRole("button", { name: "Send code" }).click();
+  await expect(page.locator("#email-otp-error")).toContainText("Email unavailable");
   await page.getByLabel("Email (username) *").fill("advertiser@example.com");
+  await page.getByRole("button", { name: "Send code" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "advertiser@example.com" }),
+  ).toBeVisible();
+  await expect(page.locator(".registration-otp-timer")).toHaveText(/Expires in [0-9]+:[0-9]{2}/);
+  const initialTimer = await page.locator(".registration-otp-timer").innerText();
+  await expect.poll(() => page.locator(".registration-otp-timer").innerText()).not.toBe(initialTimer);
+  await page.getByLabel("Email verification code *").fill("999999");
+  await page.getByRole("button", { name: /^Verify\b/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Invalid or expired" })).toBeVisible();
+  await page.getByLabel("Email verification code *").fill("123456");
+  await page.getByRole("button", { name: /^Verify\b/ }).click();
+  await expect(page.getByRole("button", { name: "Verified" })).toBeDisabled();
+  await expect(page.locator(".registration-otp-button-verify")).toHaveClass(/is-verified/);
+  const announcement = page.getByText("Email verified", { exact: true });
+  await expect(announcement).toHaveClass("visually-hidden");
+  await expect(announcement).toHaveCSS("clip-path", "inset(50%)");
+  const buttonSize = await page.getByRole("button", { name: "Change", exact: true }).boundingBox();
+  expect(buttonSize!.height).toBeGreaterThanOrEqual(44);
+  expect(buttonSize!.height).toBeLessThan(48);
+  await expect(page.getByLabel("Email (username) *")).toHaveAttribute("readonly", "");
+  await expect(page.getByLabel("Email verification code *")).toHaveAttribute("readonly", "");
+  await expect(page.getByRole("button", { name: "Resend" })).toHaveCount(0);
+  await page.getByLabel("Mobile number *").fill("919000000099");
+  await page.getByLabel("Mobile number *").blur();
+  await expect(page.locator("#registration-phone-status")).toContainText("already registered");
+  await page.getByLabel("Mobile number *").fill("919876543210");
+  await expect(page.locator("#registration-phone-status")).toHaveCount(0);
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await expect(page.getByLabel("Email verification code *")).not.toHaveAttribute("readonly", "");
+  await page.getByLabel("Email (username) *").fill("other@example.com");
+  await expect(page.getByRole("button", { name: "Send code" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Verify\b/ })).toBeDisabled();
   await page.getByLabel("Mobile number *").fill("919876543210");
   await page.getByLabel("Password *", { exact: true }).fill("weakpass");
   await page.getByLabel("Confirm password *").fill("weakpass");
@@ -307,6 +388,23 @@ test("Register saves its campaign with the account and uploads immediately with 
   expect(requests).toHaveLength(0);
   await page.getByLabel("Password *", { exact: true }).fill("StrongPass1!");
   await page.getByLabel("Confirm password *").fill("OtherPass1!");
+  await page.getByRole("button", { name: /Continue/ }).click();
+  await expect(page.locator(".registration-error")).toContainText(
+    "Request a code for this email",
+  );
+  await page.getByLabel("Email (username) *").fill("advertiser@example.com");
+  await page.getByRole("button", { name: "Send code" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "advertiser@example.com" }),
+  ).toBeVisible();
+  expect(otpRequests).toEqual([
+    "unavailable@example.com",
+    "advertiser@example.com",
+    "advertiser@example.com",
+  ]);
+  await page.getByLabel("Email verification code *").fill("123456");
+  await page.getByRole("button", { name: /^Verify\b/ }).click();
+  await expect(page.getByRole("button", { name: "Verified" })).toBeDisabled();
   await page.getByRole("button", { name: /Continue/ }).click();
   await expect(page.locator(".registration-error")).toContainText(
     "Passwords do not match",
@@ -350,6 +448,7 @@ test("Register saves its campaign with the account and uploads immediately with 
     phone: "919876543210",
     fullName: "Test Advertiser",
     password: "StrongPass1!",
+    emailOtp: "123456",
     role: "Client",
   });
   await page.getByRole("button", { name: "Back" }).click();
@@ -359,13 +458,22 @@ test("Register saves its campaign with the account and uploads immediately with 
     .getByRole("button", { name: "Upload missing files and continue" })
     .click();
   expect(requests).toHaveLength(4);
-  await expect(page.getByRole("heading", { name: "Review your registration" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Review your registration" }),
+  ).toBeVisible();
   await expect(page.locator("#summary-price")).toHaveText("₹4,200");
   await expect(page.locator("#summary-daily-plays")).toHaveValue("1000");
-  await expect(page.locator("#summary-daily-plays")).toHaveAttribute("step", "1000");
+  await expect(page.locator("#summary-daily-plays")).toHaveAttribute(
+    "step",
+    "1000",
+  );
   await page.locator("#summary-daily-plays").fill("2500");
-  await expect(page.locator("#summary-pricing-error")).toContainText("multiples of 1,000");
-  await expect(page.getByRole("button", { name: "Continue to payment" })).toBeDisabled();
+  await expect(page.locator("#summary-pricing-error")).toContainText(
+    "multiples of 1,000",
+  );
+  await expect(
+    page.getByRole("button", { name: "Continue to payment" }),
+  ).toBeDisabled();
   await page.locator("#summary-daily-plays").fill("2000");
   await page.locator("#summary-days").fill("21");
   await expect(page.locator("#summary-price")).toHaveText("₹12,600");
@@ -373,7 +481,9 @@ test("Register saves its campaign with the account and uploads immediately with 
     "42,000",
   );
   await page.locator("#summary-daily-plays").fill("0");
-  await expect(page.getByRole("button", { name: "Continue to payment" })).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Continue to payment" }),
+  ).toBeDisabled();
   await page.locator("#summary-daily-plays").fill("2000");
   await expect(page.locator(".registration-form")).toContainText(
     "2,000 plays per day × 21 days = 42,000 estimated",
