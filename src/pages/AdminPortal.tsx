@@ -27,16 +27,18 @@ import { CampaignRejection } from "../components/CampaignRejection";
 import { CampaignApproval } from "../components/CampaignApproval";
 import { AdminCampaignCreative } from "../components/AdminCampaignCreative";
 import { CreateAccount, OpenClientAccount } from "../components/AdminCreate";
+import { SidebarToggle } from "../components/SidebarToggle";
+import { NavIcon } from "../components/NavIcon";
 import { hasAdminCampaignApi } from "../lib/adminCampaignApi";
 import type { ClientCampaign } from "../lib/campaignModel";
 
 const sections = [
-  ["dashboard", "Overview"],
-  ["clients", "Clients"],
-  ["unfinished-registrations", "Unfinished registrations"],
-  ["enquiries", "Enquiries"],
-  ["cabs", "Cabs & drivers"],
-  ["approvals", "Ad approvals"],
+  ["dashboard", "Overview", "dashboard"],
+  ["clients", "Clients", "users"],
+  ["unfinished-registrations", "Unfinished registrations", "clipboard"],
+  ["enquiries", "Enquiries", "mail"],
+  ["cabs", "Cabs & drivers", "car"],
+  ["approvals", "Ad approvals", "check"],
 ] as const;
 
 function adminLink(section: string, id?: string) {
@@ -373,18 +375,25 @@ export function AdminPortal() {
   return (
     <section className="wrap dashboard-page admin-page">
       <aside className="dashboard-sidebar" aria-label="Website admin">
-        <span className="dashboard-sidebar-label">WEBSITE ADMIN</span>
+        <div className="dashboard-sidebar-head">
+          <span className="dashboard-sidebar-label">WEBSITE ADMIN</span>
+          <SidebarToggle />
+        </div>
         <nav className="dashboard-nav" aria-label="Admin navigation">
-          {sections.map(([key, label]) => (
+          {sections.map(([key, label, icon]) => (
             <a
               key={key}
               href={adminLink(key)}
+              title={label}
               className={
                 key === activeSection ? "dashboard-nav-active" : undefined
               }
               aria-current={key === activeSection ? "page" : undefined}
             >
-              {label}
+              <span aria-hidden="true" className="dashboard-nav-icon">
+                <NavIcon name={icon} />
+              </span>
+              <span className="dashboard-nav-text">{label}</span>
               {key === "approvals" && pendingCount !== undefined && (
                 <span className="admin-nav-count">{pendingCount}</span>
               )}
@@ -1182,6 +1191,7 @@ export function AdminPortal() {
                           )}
                         </div>
                       </section>
+                      <div className="admin-campaign-actions">
                       {liveAd.status === "Pending approval" && (
                         <CampaignApproval
                           key={liveAd.id}
@@ -1203,6 +1213,7 @@ export function AdminPortal() {
                           onChanged={refreshClients}
                         />
                       )}
+                      </div>
                     </>
                   )}
                   {!liveAd && ad.status === "Pending approval" && (

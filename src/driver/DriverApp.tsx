@@ -10,6 +10,9 @@ import { I18nProvider, languages, useI18n, type Lang } from "./i18n";
 import { Layout } from "../components/Layout";
 import { currentPageFragment } from "../lib/pageRoutes";
 import { BrandLogo } from "../components/BrandLogo";
+import { SidebarToggle } from "../components/SidebarToggle";
+import { NavIcon } from "../components/NavIcon";
+import { publishGreetingName } from "../components/PortalGreeting";
 import { Home } from "./Home";
 import { TodayAds } from "./TodayAds";
 import { Earnings, PaymentDetail } from "./Earnings";
@@ -35,14 +38,14 @@ export function DriverLogo() {
 }
 
 const navItems = [
-  { path: "home", key: "nav.home", icon: "▦" },
-  { path: "ads", key: "nav.ads", icon: "▶" },
-  { path: "earnings", key: "nav.earnings", icon: "₹" },
-  { path: "vehicle", key: "nav.vehicle", icon: "▣" },
-  { path: "profile", key: "nav.profile", icon: "○" },
-  { path: "notifications", key: "nav.notifications", icon: "●" },
-  { path: "issues", key: "nav.issues", icon: "!" },
-  { path: "help", key: "nav.help", icon: "?" },
+  { path: "home", key: "nav.home", icon: "dashboard" },
+  { path: "ads", key: "nav.ads", icon: "play" },
+  { path: "earnings", key: "nav.earnings", icon: "rupee" },
+  { path: "vehicle", key: "nav.vehicle", icon: "car" },
+  { path: "profile", key: "nav.profile", icon: "user" },
+  { path: "notifications", key: "nav.notifications", icon: "bell" },
+  { path: "issues", key: "nav.issues", icon: "alert" },
+  { path: "help", key: "nav.help", icon: "help" },
 ] as const;
 
 function useRoute() {
@@ -119,6 +122,10 @@ function Shell() {
     else setNeedsLanguage(true);
     // Apply the saved preference only when the profile is first loaded.
   }, [profile?.id]);
+
+  useEffect(() => {
+    if (profile?.name) publishGreetingName(profile.name);
+  }, [profile?.name]);
 
   useEffect(() => {
     setRequestLanguage(lang);
@@ -232,23 +239,29 @@ function Shell() {
       )}
       <section className="wrap dashboard-page">
         <aside className="dashboard-sidebar" aria-label={t("common:nav.main")}>
-          <span className="dashboard-sidebar-label">
-            {t("common:login.badge")}
-          </span>
+          <div className="dashboard-sidebar-head">
+            <span className="dashboard-sidebar-label">
+              {t("common:login.badge")}
+            </span>
+            <SidebarToggle />
+          </div>
           <nav className="dashboard-nav" aria-label={t("common:nav.main")}>
             {navItems.map((item) => (
               <a
                 key={item.path}
                 href={currentPageFragment(`#/${item.path}`)}
+                title={t(`common:${item.key}`)}
                 className={
                   activePath === item.path ? "dashboard-nav-active" : undefined
                 }
                 aria-current={activePath === item.path ? "page" : undefined}
               >
                 <span aria-hidden="true" className="dashboard-nav-icon">
-                  {item.icon}
+                  <NavIcon name={item.icon} />
                 </span>
-                {t(`common:${item.key}`)}
+                <span className="dashboard-nav-text">
+                  {t(`common:${item.key}`)}
+                </span>
                 {item.path === "notifications" && unreadCount > 0 && (
                   <b
                     className="drv-count"
@@ -285,9 +298,18 @@ function Shell() {
               </small>
             </span>
           </div>
-          <button className="dashboard-logout" type="button" onClick={logout}>
-            <span aria-hidden="true">↪</span>
-            {t("common:action.logout")}
+          <button
+            className="dashboard-logout"
+            type="button"
+            onClick={logout}
+            title={t("common:action.logout")}
+          >
+            <span aria-hidden="true" className="dashboard-nav-icon">
+              <NavIcon name="logout" />
+            </span>
+            <span className="dashboard-nav-text">
+              {t("common:action.logout")}
+            </span>
           </button>
         </aside>
         <div className="dashboard-content">{page}</div>

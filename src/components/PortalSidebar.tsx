@@ -1,24 +1,26 @@
 import { endDemoSession } from "../lib/portal";
 import { getClientAccess } from "../lib/clientAccess";
+import { SidebarToggle } from "./SidebarToggle";
+import { NavIcon } from "./NavIcon";
 
 type PortalPage =
   "dashboard" | "advertisements" | "payments" | "profile" | "create";
 
 const items = [
-  { section: "#overview", label: "Dashboard", icon: "▦" },
+  { section: "#overview", label: "Dashboard", icon: "dashboard" },
   {
     href: "advertisements.html",
     label: "My advertisements",
-    icon: "▣",
+    icon: "megaphone",
     page: "advertisements",
   },
   {
     href: "payments.html",
     label: "Payments & history",
-    icon: "₹",
+    icon: "wallet",
     page: "payments",
   },
-  { href: "profile.html", label: "Profile", icon: "○", page: "profile" },
+  { href: "profile.html", label: "Profile", icon: "user", page: "profile" },
 ] as const;
 
 export function PortalSidebar({
@@ -32,7 +34,10 @@ export function PortalSidebar({
 }) {
   return (
     <aside className="dashboard-sidebar" aria-label="Advertiser portal">
-      <span className="dashboard-sidebar-label">ADVERTISER PORTAL</span>
+      <div className="dashboard-sidebar-head">
+        <span className="dashboard-sidebar-label">ADVERTISER PORTAL</span>
+        <SidebarToggle />
+      </div>
       <nav className="dashboard-nav" aria-label="Dashboard navigation">
         {items.map((item) => {
           const href =
@@ -52,15 +57,16 @@ export function PortalSidebar({
               className={isActive ? "dashboard-nav-active" : undefined}
               href={href}
               key={item.label}
+              title={item.label}
               onClick={() => {
                 if (currentPage === "dashboard" && "section" in item)
                   onNavigate?.(item.section);
               }}
             >
               <span aria-hidden="true" className="dashboard-nav-icon">
-                {item.icon}
+                <NavIcon name={item.icon} />
               </span>
-              {item.label}
+              <span className="dashboard-nav-text">{item.label}</span>
             </a>
           );
         })}
@@ -79,8 +85,10 @@ export function PortalSidebar({
         href="login.html?signedOut=1"
         onClick={endDemoSession}
       >
-        <span aria-hidden="true">↪</span>
-        Sign out
+        <span aria-hidden="true" className="dashboard-nav-icon">
+          <NavIcon name="logout" />
+        </span>
+        <span className="dashboard-nav-text">Sign out</span>
       </a>}
     </aside>
   );
