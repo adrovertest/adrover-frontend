@@ -95,6 +95,20 @@ export async function rejectAdminCampaign(
     );
 }
 
+export async function getAdminCampaignCreative(
+  id: string,
+): Promise<{ videoUrl: string | null; imageUrl: string | null }> {
+  const value = await request(`${encodeURIComponent(id)}/creative`);
+  if (!record(value))
+    throw new Error("The creative could not be loaded. Please try again.");
+  const url = (input: unknown) => {
+    if (typeof input !== "string" || !input) return null;
+    const link = new URL(input);
+    return link.protocol === "https:" ? link.href : null;
+  };
+  return { videoUrl: url(value.videoUrl), imageUrl: url(value.imageUrl) };
+}
+
 export async function getCampaignRefunds(
   id: string,
 ): Promise<CampaignRefundSummary> {
@@ -120,7 +134,8 @@ export async function getCampaignRefunds(
         !Number.isFinite(entry.amount) ||
         entry.amount <= 0 ||
         typeof entry.currency !== "string" ||
-        typeof entry.paymentMethod !== "string" ||
+        (entry.paymentMethod != null &&
+          typeof entry.paymentMethod !== "string") ||
         (entry.error !== null && typeof entry.error !== "string") ||
         (entry.status !== "NotRequested" &&
           entry.status !== "Pending" &&
@@ -136,7 +151,8 @@ export async function getCampaignRefunds(
         refundId: entry.refundId,
         amount: entry.amount,
         currency: entry.currency,
-        paymentMethod: entry.paymentMethod,
+        paymentMethod:
+          typeof entry.paymentMethod === "string" ? entry.paymentMethod : "",
         status: entry.status,
         error: entry.error,
       };

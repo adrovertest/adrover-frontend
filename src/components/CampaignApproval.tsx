@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+﻿import { useRef, useState, type FormEvent } from "react";
 import type { ClientCampaign } from "../lib/campaignModel";
 import { approveAdminCampaign } from "../lib/adminCampaignApi";
 import { moneyFormat, numberFormat } from "../lib/campaign";
@@ -13,6 +13,7 @@ export function CampaignApproval({
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,6 +27,7 @@ export function CampaignApproval({
     setError("");
     try {
       await approveAdminCampaign(ad.id);
+      dialogRef.current?.close();
       onApproved();
     } catch (failure) {
       setError(
@@ -62,30 +64,65 @@ export function CampaignApproval({
           <dd>{moneyFormat.format(ad.amount)}</dd>
         </div>
       </dl>
-      <form onSubmit={submit}>
-        <fieldset disabled={busy}>
-          <label className="admin-confirm">
-            <input
-              type="checkbox"
-              checked={confirmed}
-              required
-              onChange={(event) => setConfirmed(event.target.checked)}
-            />
-            <span>
-              I have reviewed this campaign. Approval does not collect payment
-              or start the campaign.
-            </span>
-          </label>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <button className="button yellow small" type="submit">
-            {busy ? "Approving..." : "Approve campaign"}
+      <button
+        className="button yellow small"
+        type="button"
+        onClick={() => dialogRef.current?.showModal()}
+      >
+        Approve campaign
+      </button>
+      <dialog
+        ref={dialogRef}
+        className="admin-rejection-dialog"
+        aria-labelledby="approval-dialog-title"
+        onCancel={(event) => {
+          if (busy) event.preventDefault();
+        }}
+        onClose={() => {
+          setConfirmed(false);
+          setError("");
+        }}
+      >
+        <h2 id="approval-dialog-title">Approve campaign</h2>
+        <p>
+          {ad.name}: {numberFormat.format(ad.target)} plays for{" "}
+          {moneyFormat.format(ad.amount)}.
+        </p>
+        <form onSubmit={submit}>
+          <fieldset disabled={busy}>
+            <label className="admin-confirm">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                required
+                onChange={(event) => setConfirmed(event.target.checked)}
+              />
+              <span>
+                I have reviewed this campaign. Approval does not collect
+                payment or start the campaign.
+              </span>
+            </label>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="admin-rejection-actions">
+              <button className="button yellow small" type="submit">
+                {busy ? "Approving..." : "Confirm approval"}
+              </button>
+            </div>
+          </fieldset>
+          <button
+            type="button"
+            className="button ghost small admin-rejection-cancel"
+            disabled={busy}
+            onClick={() => dialogRef.current?.close()}
+          >
+            Cancel
           </button>
-        </fieldset>
-      </form>
+        </form>
+      </dialog>
     </section>
   );
 }

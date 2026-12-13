@@ -25,6 +25,7 @@ import {
 import { PaginatedList } from "../components/PaginatedList";
 import { CampaignRejection } from "../components/CampaignRejection";
 import { CampaignApproval } from "../components/CampaignApproval";
+import { AdminCampaignCreative } from "../components/AdminCampaignCreative";
 import { CreateAccount, OpenClientAccount } from "../components/AdminCreate";
 import { hasAdminCampaignApi } from "../lib/adminCampaignApi";
 import type { ClientCampaign } from "../lib/campaignModel";
@@ -1177,10 +1178,7 @@ export function AdminPortal() {
                           <strong>Campaign description</strong>
                           <p>{liveAd.note}</p>
                           {(liveAd.hasVideo || liveAd.hasBanner) && (
-                            <p>
-                              Creative preview is not available in the admin
-                              portal.
-                            </p>
+                            <AdminCampaignCreative id={liveAd.id} />
                           )}
                         </div>
                       </section>
