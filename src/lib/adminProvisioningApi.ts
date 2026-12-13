@@ -1,4 +1,4 @@
-import { getAdminToken } from "./admin";
+import { getAdminToken, redirectToAdminLogin } from "./admin";
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "https://localhost:7100")
   .trim()
@@ -57,12 +57,14 @@ async function post(path: string, payload: Account): Promise<unknown> {
             typeof body.error.message === "string"
           ? body.error.message
           : "";
+    if (response.status === 401 || response.status === 403) {
+      redirectToAdminLogin();
+      throw new Error("Your SuperAdmin session has expired or lacks permission. Sign in again.");
+    }
     throw new Error(
-      response.status === 401 || response.status === 403
-        ? "Your SuperAdmin session has expired or lacks permission. Sign in again."
-        : errors ||
-            message ||
-            "The result could not be confirmed. Check the directory before trying again.",
+      errors ||
+        message ||
+        "The result could not be confirmed. Check the directory before trying again.",
     );
   }
   return body.data;

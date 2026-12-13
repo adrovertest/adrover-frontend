@@ -1,4 +1,4 @@
-import { getAdminToken } from "./admin";
+import { getAdminToken, redirectToAdminLogin } from "./admin";
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "https://localhost:7100")
   .trim()
@@ -50,16 +50,18 @@ async function request(
   }
   const responseBody: unknown = await response.json().catch(() => null);
   if (!response.ok || !record(responseBody) || responseBody.success !== true) {
+    if (response.status === 401 || response.status === 403) {
+      redirectToAdminLogin();
+      throw new Error("Your SuperAdmin session has expired. Sign in again.");
+    }
     const error =
       record(responseBody) && record(responseBody.error)
         ? responseBody.error.message
         : record(responseBody) ? responseBody.message : null;
     throw new Error(
-      response.status === 401 || response.status === 403
-        ? "Your SuperAdmin session has expired. Sign in again."
-        : typeof error === "string"
-          ? error
-          : "Could not confirm the campaign decision. Refresh before retrying.",
+      typeof error === "string"
+        ? error
+        : "Could not confirm the campaign decision. Refresh before retrying.",
     );
   }
   return responseBody.data;

@@ -1,4 +1,4 @@
-import { getAdminToken } from "./admin";
+import { getAdminToken, redirectToAdminLogin } from "./admin";
 
 const baseUrl = (
   import.meta.env?.VITE_API_BASE_URL ??
@@ -90,15 +90,17 @@ async function request(
     // The status code still identifies failed requests.
   }
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      redirectToAdminLogin();
+      throw new Error("Your SuperAdmin session is missing or expired. Sign in again.");
+    }
     const nestedError = record(body) && record(body.error) ? body.error : null;
     throw new Error(
-      response.status === 401 || response.status === 403
-        ? "Your SuperAdmin session is missing or expired. Sign in again."
-        : record(body) && typeof body.message === "string"
-          ? body.message
-          : nestedError && typeof nestedError.message === "string"
-            ? nestedError.message
-            : `Follow-up request failed (HTTP ${response.status}). Reload history before retrying a message.`,
+      record(body) && typeof body.message === "string"
+        ? body.message
+        : nestedError && typeof nestedError.message === "string"
+          ? nestedError.message
+          : `Follow-up request failed (HTTP ${response.status}). Reload history before retrying a message.`,
     );
   }
   return record(body) && "data" in body ? body.data : body;

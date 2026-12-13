@@ -200,11 +200,11 @@ async function adminList(
     }
 
     if (!response.ok) {
-      throw new Error(
-        response.status === 401 || response.status === 403
-          ? "Your admin session has expired. Sign in again."
-          : "The admin data could not be loaded.",
-      );
+      if (response.status === 401 || response.status === 403) {
+        redirectToAdminLogin();
+        throw new Error("Your admin session has expired. Sign in again.");
+      }
+      throw new Error("The admin data could not be loaded.");
     }
 
     const body =
@@ -328,11 +328,11 @@ export async function getAdminDashboardSummary(): Promise<AdminDashboardSummary>
     }
 
     if (!response.ok) {
-      throw new Error(
-        response.status === 401 || response.status === 403
-          ? "You do not have permission to view the admin dashboard summary."
-          : "The admin dashboard summary could not be loaded.",
-      );
+      if (response.status === 401 || response.status === 403) {
+        redirectToAdminLogin();
+        throw new Error("Your admin session has expired. Sign in again.");
+      }
+      throw new Error("The admin dashboard summary could not be loaded.");
     }
 
     const body =
@@ -418,11 +418,11 @@ export async function getAdminOperationsOverview(
     }
 
     if (!response.ok) {
-      throw new Error(
-        response.status === 401 || response.status === 403
-          ? "You do not have permission to view operations overview data."
-          : "The operations overview could not be loaded.",
-      );
+      if (response.status === 401 || response.status === 403) {
+        redirectToAdminLogin();
+        throw new Error("Your admin session has expired. Sign in again.");
+      }
+      throw new Error("The operations overview could not be loaded.");
     }
 
     const body =
@@ -562,12 +562,14 @@ export async function saveEnquiryUpdate(
     }
 
     if (!response.ok) {
+      if (response.status === 401 || response.status === 403) {
+        redirectToAdminLogin();
+        throw new Error("Your admin session has expired. Sign in again.");
+      }
       throw new Error(
-        response.status === 401 || response.status === 403
-          ? "You do not have permission to update enquiries."
-          : isRecord(payload) && typeof payload.message === "string"
-            ? payload.message
-            : "The enquiry follow-up could not be saved.",
+        isRecord(payload) && typeof payload.message === "string"
+          ? payload.message
+          : "The enquiry follow-up could not be saved.",
       );
     }
   }
@@ -627,6 +629,13 @@ export function getAdminToken(): string | null {
 
 export function endAdminSession() {
   sessionStorage.removeItem(adminSessionKey);
+}
+
+export function redirectToAdminLogin() {
+  endAdminSession();
+  window.location.replace(
+    `admin-login.html?next=${encodeURIComponent(`admin.html${window.location.search}`)}`,
+  );
 }
 
 export function isAdminSessionActive() {

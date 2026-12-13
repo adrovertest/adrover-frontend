@@ -1,4 +1,4 @@
-import { getAdminToken, type CabDriver } from "./admin";
+import { getAdminToken, redirectToAdminLogin, type CabDriver } from "./admin";
 import type {
   Earnings,
   IssueDetail,
@@ -98,6 +98,10 @@ async function send(path: string, init: RequestInit): Promise<unknown> {
     // Non-JSON body; the status code is enough.
   }
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      redirectToAdminLogin();
+      throw new Error("Your admin session has expired. Sign in again to continue.");
+    }
     const record =
       typeof body === "object" && body !== null
         ? (body as Record<string, unknown>)
@@ -111,9 +115,7 @@ async function send(path: string, init: RequestInit): Promise<unknown> {
         ? record.message
         : nested && typeof nested.message === "string" && nested.message
           ? nested.message
-          : response.status === 401
-            ? "Your admin session has expired. Sign in again to continue."
-            : "We could not complete your request. Please try again.";
+          : "We could not complete your request. Please try again.";
     throw new Error(message);
   }
   return typeof body === "object" && body !== null && "data" in body
@@ -208,6 +210,46 @@ export async function updateDriverOperation(
   await send(`/${encodeURIComponent(id)}${path}`, {
     method,
     body: JSON.stringify(body),
+  });
+}
+
+export async function scheduleDriverPayout(
+  id: string,
+  payload: {
+    transactionId: string;
+    amount: number;
+    periodStart: string;
+    periodEnd: string;
+    scheduledAt: string;
+  },
+): Promise<void> {
+  await send(`/${encodeURIComponent(id)}/payouts`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateDriverPayout(
+  id: string,
+  payoutId: string,
+  payload: {
+    status: "pending" | "processing" | "released" | "failed";
+    reference: string | null;
+  },
+): Promise<void> {
+  await send(`/${encodeURIComponent(id)}/payouts/${encodeURIComponent(payoutId)}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function sendDriverNotification(
+  id: string,
+  payload: { title: string; message: string },
+): Promise<void> {
+  await send(`/${encodeURIComponent(id)}/notifications`, {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
 

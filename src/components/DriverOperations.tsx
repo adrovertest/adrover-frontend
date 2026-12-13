@@ -8,7 +8,10 @@ import {
 import {
   getDriverIssue,
   getDriverOperations,
+  sendDriverNotification,
   updateDriverOperation,
+  updateDriverPayout,
+  scheduleDriverPayout,
   type DriverAssignment,
 } from "../lib/driverAdminApi";
 import type { IssueDetail } from "../driver/api";
@@ -218,58 +221,6 @@ export function DriverOperations({ driverId }: { driverId: string }) {
             &middot; Pending: {moneyFormat.format(data.earnings.pending)}{" "}
             &middot; Released: {moneyFormat.format(data.earnings.released)}
           </p>
-          <p className="fine">
-            Each assignment schedules a play target on one UTC day. Enter times
-            in your local timezone. Rates cannot be changed after assignment.
-            Payouts are bookkeeping only; transfer funds separately.
-          </p>
-          <ActionForm
-            title="Assign campaign"
-            onSaved={refresh}
-            action={(values) =>
-              mutate("/assignments", "POST", {
-                advertisementId: text(values, "advertisementId"),
-                scheduledAt: time(values, "scheduledAt"),
-                targetPlays: Number(text(values, "targetPlays")),
-                ratePerPlay: Number(text(values, "ratePerPlay")),
-              })
-            }
-          >
-            <div className="field">
-              <label>
-                Campaign *
-                <select name="advertisementId" required defaultValue="">
-                  <option value="">
-                    Choose an approved or active campaign
-                  </option>
-                  {data.campaigns.map((campaign) => (
-                    <option key={campaign.id} value={campaign.id}>
-                      {campaign.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <Input
-              name="scheduledAt"
-              label="Scheduled time (local time)"
-              type="datetime-local"
-            />
-            <Input
-              name="targetPlays"
-              label="Target plays"
-              type="number"
-              min="1"
-              step="1"
-            />
-            <Input
-              name="ratePerPlay"
-              label="INR per play"
-              type="number"
-              min="0.0001"
-              step="0.0001"
-            />
-          </ActionForm>
           <h3>Campaign assignments</h3>
           {data.assignments.length === 0 && <p>No campaigns assigned.</p>}
           {data.assignments.map((assignment) => (
@@ -320,7 +271,7 @@ export function DriverOperations({ driverId }: { driverId: string }) {
             title="Schedule payout"
             onSaved={refresh}
             action={(values) =>
-              mutate("/payouts", "POST", {
+              scheduleDriverPayout(driverId, {
                 transactionId: text(values, "transactionId"),
                 amount: Number(text(values, "amount")),
                 periodStart: time(values, "periodStart"),
@@ -371,8 +322,12 @@ export function DriverOperations({ driverId }: { driverId: string }) {
                   title={`Update payout ${payout.transactionId}`}
                   onSaved={refresh}
                   action={(values) =>
-                    mutate(`/payouts/${payout.id}`, "PUT", {
-                      status: text(values, "status"),
+                    updateDriverPayout(driverId, payout.id, {
+                      status: text(values, "status") as
+                        | "pending"
+                        | "processing"
+                        | "released"
+                        | "failed",
                       reference: text(values, "reference") || null,
                     })
                   }
@@ -381,6 +336,7 @@ export function DriverOperations({ driverId }: { driverId: string }) {
                     <label>
                       Status *
                       <select name="status" defaultValue="processing">
+                        <option value="pending">Pending</option>
                         <option value="processing">Processing</option>
                         <option value="released">Released</option>
                         <option value="failed">Failed</option>
@@ -401,7 +357,7 @@ export function DriverOperations({ driverId }: { driverId: string }) {
             title="Send notification"
             onSaved={refresh}
             action={(values) =>
-              mutate("/notifications", "POST", {
+              sendDriverNotification(driverId, {
                 title: text(values, "title"),
                 message: text(values, "message"),
               })
