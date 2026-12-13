@@ -15,6 +15,7 @@ const navigation = [
   ["register/", "Register"],
   ["contact.html", "Contact us"],
   ["login.html", "Log in"],
+  ["driver-login.html", "Driver login"],
 ] as const;
 
 function Logo() {
@@ -53,7 +54,7 @@ export function Layout({
     <a
       key={href}
       className={
-        href === "login.html"
+        href === "login.html" || href === "driver-login.html"
           ? "button ghost small nav-login-button"
           : undefined
       }

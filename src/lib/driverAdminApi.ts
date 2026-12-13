@@ -36,6 +36,10 @@ type BackendDriver = {
   status: string;
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 function toCabDriver(value: BackendDriver): CabDriver {
   return {
     id: value.id,
@@ -229,6 +233,22 @@ export async function scheduleDriverPayout(
   });
 }
 
+export async function saveDriverPaymentDetails(
+  id: string,
+  payload: {
+    paymentMonth: string;
+    transactionId: string;
+    amount: number;
+    note: string;
+    scheduledAt: string;
+  },
+): Promise<void> {
+  await send(`/${encodeURIComponent(id)}/payouts`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function updateDriverPayout(
   id: string,
   payoutId: string,
@@ -240,6 +260,75 @@ export async function updateDriverPayout(
   await send(`/${encodeURIComponent(id)}/payouts/${encodeURIComponent(payoutId)}`, {
     method: "PUT",
     body: JSON.stringify(payload),
+  });
+}
+
+export type DriverPayoutHistoryEntry = {
+  paymentMonth: string;
+  transactionId: string;
+  amount: number;
+  note: string | null;
+  scheduledAt: string;
+};
+
+export async function getDriverPayoutHistory(
+  id: string,
+): Promise<DriverPayoutHistoryEntry[]> {
+  const data = await send(`/${encodeURIComponent(id)}/payouts/history`, {
+    method: "GET",
+  });
+  const list = Array.isArray(data)
+    ? data
+    : isRecord(data) && Array.isArray(data.items)
+      ? data.items
+      : null;
+  if (!list) {
+    throw new Error("Driver payout history could not be loaded.");
+  }
+  return list.map((entry) => {
+    if (!isRecord(entry)) {
+      throw new Error("Driver payout history response was invalid.");
+    }
+    const paymentMonth =
+      typeof entry.paymentMonth === "string" && entry.paymentMonth
+        ? entry.paymentMonth
+        : typeof entry.month === "string" && entry.month
+          ? entry.month
+          : "";
+    const transactionId =
+      typeof entry.transactionId === "string"
+        ? entry.transactionId
+        : typeof entry.paymentId === "string"
+          ? entry.paymentId
+          : "";
+    const amountValue =
+      entry.amount ?? entry.paymentAmount ?? entry.payoutAmount ?? null;
+    const amount =
+      typeof amountValue === "number"
+        ? amountValue
+        : typeof amountValue === "string"
+          ? Number(amountValue)
+          : NaN;
+    const note =
+      typeof entry.note === "string"
+        ? entry.note
+        : typeof entry.reference === "string"
+          ? entry.reference
+          : null;
+    const scheduledAtValue = entry.scheduledAt ?? entry.paymentDate ?? null;
+    const scheduledAt =
+      typeof scheduledAtValue === "string" && scheduledAtValue
+        ? scheduledAtValue
+        : "-";
+    if (!paymentMonth || !transactionId || !Number.isFinite(amount))
+      throw new Error("Driver payout history response was invalid.");
+    return {
+      paymentMonth,
+      transactionId,
+      amount,
+      note,
+      scheduledAt,
+    };
   });
 }
 

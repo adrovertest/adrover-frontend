@@ -3304,6 +3304,44 @@ footer {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
+.cabs-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 8px 0 16px;
+}
+.cabs-tab-button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f8fbf8 0%, #f1f5f2 100%);
+  color: var(--ink);
+  text-align: left;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+.cabs-tab-button:hover,
+.cabs-tab-button:focus-visible {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--green) 20%, transparent);
+  transform: translateY(-1px);
+}
+.cabs-tab-button.is-active {
+  border-color: var(--green);
+  background: linear-gradient(180deg, #eaf5ee 0%, #e1efe6 100%);
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+.cabs-tab-title {
+  font-weight: 700;
+  font-size: 15px;
+}
+.cabs-tab-meta {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--ink) 72%, white);
+}
 .enquiry-summary-button {
   display: flex;
   flex-direction: column;
@@ -3333,6 +3371,9 @@ footer {
 }
 @media (max-width: 600px) {
   .enquiry-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cabs-tabs {
     grid-template-columns: minmax(0, 1fr);
   }
 }

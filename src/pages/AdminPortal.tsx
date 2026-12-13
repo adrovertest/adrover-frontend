@@ -8,8 +8,12 @@ import {
 } from "../lib/admin";
 import { CreateDriver } from "../components/CreateDriver";
 import { EditDriver } from "../components/EditDriver";
-import { DriverOperations } from "../components/DriverOperations";
-import { listDrivers } from "../lib/driverAdminApi";
+import {
+  getDriverOperations,
+  getDriverPayoutHistory,
+  listDrivers,
+  saveDriverPaymentDetails,
+} from "../lib/driverAdminApi";
 import type { CabDriver } from "../lib/admin";
 import { approveAdvertisement, getAllAdvertisements } from "../lib/portal";
 import type { Advertisement } from "../lib/advertisements";
@@ -36,6 +40,34 @@ const sections = [
   ["enquiries", "Enquiries"],
   ["cabs", "Cabs & drivers"],
   ["approvals", "Ad approvals"],
+] as const;
+
+type DriverPaymentRow = {
+  driverId: string;
+  driver: string;
+  car: string;
+  transactionId: string;
+  amount: number;
+  status: string;
+  reference: string | null;
+  periodStart: string;
+  periodEnd: string;
+  paidAt: string | null;
+};
+
+const monthOptions = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
 ] as const;
 
 function adminLink(section: string, id?: string) {
@@ -212,6 +244,10 @@ export function AdminPortal() {
   const [status, setStatus] = useState("");
   const [liveCabs, setLiveCabs] = useState<CabDriver[] | null>(null);
   const [cabsError, setCabsError] = useState("");
+  const [cabsTab, setCabsTab] = useState<"drivers" | "payments">("drivers");
+  const [cabPaymentNotice, setCabPaymentNotice] = useState("");
+  const [cabPaymentError, setCabPaymentError] = useState("");
+  const [cabPaymentBusy, setCabPaymentBusy] = useState(false);
   const [enquiryFilter, setEnquiryFilter] = useState<
     "All" | "Awaiting reply" | "Replied"
   >("All");
@@ -243,6 +279,46 @@ export function AdminPortal() {
   }
   useEffect(refreshCabs, []);
   const cabs = liveCabs ?? [];
+  const loadCabPayments = useCallback(async () => {
+    if (section !== "cabs" || cabsTab !== "payments") return [];
+    if (cabs.length === 0) return [];
+    const operations = await Promise.all(
+      cabs.map(async (cab) => ({
+        cab,
+        data: await getDriverOperations(cab.id),
+      })),
+    );
+    return operations.flatMap(({ cab, data }) =>
+      data.payouts.map((payout) => ({
+        driverId: cab.id,
+        driver: cab.driver,
+        car: cab.car,
+        transactionId: payout.transactionId,
+        amount: payout.amount,
+        status: payout.status,
+        reference: payout.reference,
+        periodStart: payout.periodStart,
+        periodEnd: payout.periodEnd,
+        paidAt: payout.paidAt,
+      })),
+    );
+  }, [cabs, cabsTab, section]);
+  const {
+    data: cabPayments,
+    loading: cabPaymentsLoading,
+    error: cabPaymentsError,
+    refresh: refreshCabPayments,
+  } = useClientResource<DriverPaymentRow[]>(loadCabPayments);
+  const loadCabPayoutHistory = useCallback(async () => {
+    if (section !== "cab" || !id) return [];
+    return getDriverPayoutHistory(id);
+  }, [id, section]);
+  const {
+    data: cabPayoutHistory,
+    loading: cabPayoutHistoryLoading,
+    error: cabPayoutHistoryError,
+    refresh: refreshCabPayoutHistory,
+  } = useClientResource(loadCabPayoutHistory);
   const query = search.trim().toLowerCase();
   const matches = (...values: string[]) =>
     values.join(" ").toLowerCase().includes(query);
@@ -277,6 +353,15 @@ export function AdminPortal() {
   const filteredCabs = cabs.filter((cab) =>
     matches(cab.driver, cab.car, cab.phone, cab.email, cab.area, cab.screenId),
   );
+  const filteredCabPayments = (cabPayments ?? []).filter((entry) =>
+    matches(
+      entry.driver,
+      entry.car,
+      entry.transactionId,
+      entry.status,
+      entry.reference ?? "",
+    ),
+  );
   const liveCampaigns = clients
     .flatMap((entry) => entry.ads)
     .filter(
@@ -300,6 +385,63 @@ export function AdminPortal() {
       : section === "cab"
         ? (cab?.driver ?? "Cab driver not found")
         : (sections.find(([key]) => key === section)?.[1] ?? "Page not found");
+
+  async function submitCabPayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!cab || cabPaymentBusy) return;
+
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const monthName = String(values.get("month") ?? "").trim();
+    const transactionId = String(values.get("transactionId") ?? "").trim();
+    const paymentDate = String(values.get("paymentDate") ?? "").trim();
+    const amountText = String(values.get("paymentAmount") ?? "").trim();
+    const note = String(values.get("note") ?? "").trim();
+
+    setCabPaymentNotice("");
+    setCabPaymentError("");
+    setCabPaymentBusy(true);
+    try {
+      const monthIndex = monthOptions.indexOf(
+        monthName as (typeof monthOptions)[number],
+      );
+      if (monthIndex < 0) throw new Error("Choose a valid payment month.");
+      if (!transactionId) throw new Error("Enter a transaction ID.");
+      if (!paymentDate) throw new Error("Choose a valid payment date.");
+      const amount = Number(amountText);
+      if (!Number.isFinite(amount) || amount <= 0)
+        throw new Error("Enter a valid payment amount.");
+      if (!note) throw new Error("Enter a note.");
+
+      const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(paymentDate);
+      if (!dateParts) throw new Error("Choose a valid payment date.");
+      const [, year, month, day] = dateParts;
+      if (Number(month) !== monthIndex + 1)
+        throw new Error("Payment month and payment date month must match.");
+      const paymentMonth = `${year}-${month}`;
+      const scheduledAt = `${year}-${month}-${day}`;
+
+      await saveDriverPaymentDetails(cab.id, {
+        paymentMonth,
+        transactionId,
+        amount,
+        note,
+        scheduledAt,
+      });
+
+      form.reset();
+      setCabPaymentNotice("Payment details saved successfully.");
+      refreshCabPayoutHistory();
+    } catch (saveError) {
+      setCabPaymentError(
+        saveError instanceof Error
+          ? saveError.message
+          : "Could not save payment details.",
+      );
+    } finally {
+      setCabPaymentBusy(false);
+    }
+  }
 
   function adTable(
     ads: Advertisement[],
@@ -566,14 +708,20 @@ export function AdminPortal() {
             ) && (
               <div className="field admin-search">
                 <label htmlFor="admin-search">
-                  Search {title.toLowerCase()}
+                  {section === "cabs" && cabsTab === "payments"
+                    ? "Search driver payments"
+                    : `Search ${title.toLowerCase()}`}
                 </label>
                 <input
                   id="admin-search"
                   type="search"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search by name, brand or contact"
+                  placeholder={
+                    section === "cabs" && cabsTab === "payments"
+                      ? "Search driver, car, transaction or reference"
+                      : "Search by name, brand or contact"
+                  }
                 />
               </div>
             )}
@@ -901,93 +1049,240 @@ export function AdminPortal() {
                     </p>
                   </div>
                 </div>
-                <CreateDriver
-                  onCreated={() => {
-                    setSearch("");
-                    setResult(loadData());
-                    refreshCabs();
-                  }}
-                />
-                {cabsError && (
-                  <p className="error" role="alert">
-                    {cabsError}
-                  </p>
-                )}
-                <PaginatedList
-                  rows={filteredCabs}
-                  label="Cabs and drivers"
-                  filterKey={query}
+                <div
+                  className="cabs-tabs"
+                  role="tablist"
+                  aria-label="Cabs and drivers tabs"
                 >
-                  {(pageCabs) => (
-                    <div className="dashboard-table-scroll">
-                      <table className="dashboard-table admin-table">
-                        <thead>
-                          <tr>
-                            {[
-                              "Driver",
-                              "Car number / model",
-                              "Contact details",
-                              "Service area",
-                              "Screen ID",
-                              "Availability",
-                              "Details",
-                            ].map((label) => (
-                              <th key={label} scope="col">
-                                {label}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {pageCabs.map((cab) => (
-                            <tr key={cab.id}>
-                              <th scope="row">
-                                <strong>{cab.driver}</strong>
-                              </th>
-                              <td>
-                                <strong>{cab.car}</strong>
-                                <br />
-                                {cab.model}
-                              </td>
-                              <td>
-                                {cab.phone}
-                                <br />
-                                {cab.email}
-                              </td>
-                              <td>{cab.area}</td>
-                              <td>{cab.screenId || "Not assigned"}</td>
-                              <td>{cab.status}</td>
-                              <td>
-                                <a
-                                  className="button ghost small"
-                                  href={adminLink("cab", cab.id)}
-                                  aria-label={`View details for ${cab.driver}`}
-                                >
-                                  View details
-                                </a>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                      {liveCabs &&
-                        !cabs.some((cab) =>
-                          matches(
-                            cab.driver,
-                            cab.car,
-                            cab.phone,
-                            cab.email,
-                            cab.area,
-                            cab.screenId,
-                          ),
-                        ) && (
-                          <p className="admin-empty">
-                            No cabs match your search.
-                          </p>
+                  <button
+                    type="button"
+                    role="tab"
+                    className={`cabs-tab-button ${cabsTab === "drivers" ? "is-active" : ""}`}
+                    aria-selected={cabsTab === "drivers"}
+                    aria-pressed={cabsTab === "drivers"}
+                    onClick={() => setCabsTab("drivers")}
+                  >
+                    <span className="cabs-tab-title">Drivers</span>
+                    <span className="cabs-tab-meta">
+                      Directory and driver operations
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className={`cabs-tab-button ${cabsTab === "payments" ? "is-active" : ""}`}
+                    aria-selected={cabsTab === "payments"}
+                    aria-pressed={cabsTab === "payments"}
+                    onClick={() => {
+                      setCabsTab("payments");
+                      refreshCabPayments();
+                    }}
+                  >
+                    <span className="cabs-tab-title">Payments</span>
+                    <span className="cabs-tab-meta">Driver payout ledger</span>
+                  </button>
+                </div>
+                {cabsTab === "drivers" && (
+                  <>
+                    <CreateDriver
+                      onCreated={() => {
+                        setSearch("");
+                        setResult(loadData());
+                        refreshCabs();
+                      }}
+                    />
+                    {cabsError && (
+                      <p className="error" role="alert">
+                        {cabsError}
+                      </p>
+                    )}
+                    <PaginatedList
+                      rows={filteredCabs}
+                      label="Cabs and drivers"
+                      filterKey={query}
+                    >
+                      {(pageCabs) => (
+                        <div className="dashboard-table-scroll">
+                          <table className="dashboard-table admin-table">
+                            <thead>
+                              <tr>
+                                {[
+                                  "Driver",
+                                  "Car number / model",
+                                  "Contact details",
+                                  "Service area",
+                                  "Screen ID",
+                                  "Availability",
+                                  "Details",
+                                ].map((label) => (
+                                  <th key={label} scope="col">
+                                    {label}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {pageCabs.map((cab) => (
+                                <tr key={cab.id}>
+                                  <th scope="row">
+                                    <strong>{cab.driver}</strong>
+                                  </th>
+                                  <td>
+                                    <strong>{cab.car}</strong>
+                                    <br />
+                                    {cab.model}
+                                  </td>
+                                  <td>
+                                    {cab.phone}
+                                    <br />
+                                    {cab.email}
+                                  </td>
+                                  <td>{cab.area}</td>
+                                  <td>{cab.screenId || "Not assigned"}</td>
+                                  <td>{cab.status}</td>
+                                  <td>
+                                    <a
+                                      className="button ghost small"
+                                      href={adminLink("cab", cab.id)}
+                                      aria-label={`View details for ${cab.driver}`}
+                                    >
+                                      View details
+                                    </a>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                          {liveCabs &&
+                            !cabs.some((cab) =>
+                              matches(
+                                cab.driver,
+                                cab.car,
+                                cab.phone,
+                                cab.email,
+                                cab.area,
+                                cab.screenId,
+                              ),
+                            ) && (
+                              <p className="admin-empty">
+                                No cabs match your search.
+                              </p>
+                            )}
+                        </div>
+                      )}
+                    </PaginatedList>
+                  </>
+                )}
+                {cabsTab === "payments" && (
+                  <>
+                    {cabsError && (
+                      <p className="error" role="alert">
+                        {cabsError}
+                      </p>
+                    )}
+                    {cabPaymentsLoading && (
+                      <p role="status">Loading driver payments...</p>
+                    )}
+                    {cabPaymentsError && (
+                      <p className="error" role="alert">
+                        {cabPaymentsError}
+                      </p>
+                    )}
+                    {filteredCabPayments.length > 0 ? (
+                      <PaginatedList
+                        rows={filteredCabPayments}
+                        label="Driver payments"
+                        filterKey={`payments:${query}`}
+                      >
+                        {(pagePayments) => (
+                          <div className="dashboard-table-scroll">
+                            <table className="dashboard-table admin-table">
+                              <thead>
+                                <tr>
+                                  {[
+                                    "Driver name",
+                                    "Cab name",
+                                    "Month",
+                                    "Transaction ID",
+                                    "Payment date",
+                                    "Payment amount",
+                                    "Note",
+                                  ].map((label) => (
+                                    <th key={label} scope="col">
+                                      {label}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {pagePayments.map((entry) => (
+                                  <tr
+                                    key={`${entry.driverId}-${entry.transactionId}-${entry.periodStart}`}
+                                  >
+                                    <th scope="row">{entry.driver}</th>
+                                    <td>{entry.car}</td>
+                                    <td>
+                                      {new Date(
+                                        entry.paidAt ?? entry.periodStart,
+                                      ).toLocaleString("en-IN", {
+                                        month: "short",
+                                        year: "numeric",
+                                      })}
+                                    </td>
+                                    <td>{entry.transactionId}</td>
+                                    <td>
+                                      {entry.paidAt
+                                        ? new Date(entry.paidAt).toLocaleDateString(
+                                            "en-IN",
+                                          )
+                                        : "—"}
+                                    </td>
+                                    <td>{moneyFormat.format(entry.amount)}</td>
+                                    <td>{entry.reference || "—"}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
                         )}
-                    </div>
-                  )}
-                </PaginatedList>
+                      </PaginatedList>
+                    ) : (
+                      !cabPaymentsLoading &&
+                      !cabPaymentsError && (
+                        <div className="dashboard-table-scroll">
+                          <table className="dashboard-table admin-table">
+                            <thead>
+                              <tr>
+                                {[
+                                  "Driver name",
+                                  "Cab name",
+                                  "Month",
+                                  "Transaction ID",
+                                  "Payment date",
+                                  "Payment amount",
+                                  "Note",
+                                ].map((label) => (
+                                  <th key={label} scope="col">
+                                    {label}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <tr>
+                                <td colSpan={7} className="admin-empty">
+                                  {query
+                                    ? "No driver payments match your search."
+                                    : "No payouts recorded for drivers."}
+                                </td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+                      )
+                    )}
+                  </>
+                )}
               </section>
             )}
             {section === "cab" && (
@@ -1033,7 +1328,149 @@ export function AdminPortal() {
                         refreshCabs();
                       }}
                     />
-                    <DriverOperations key={cab.id} driverId={cab.id} />
+                    <section
+                      className="dashboard-panel admin-section"
+                      aria-label="Driver payment details"
+                    >
+                      <h3>Driver payment details</h3>
+                      <form onSubmit={submitCabPayment}>
+                        <fieldset disabled={cabPaymentBusy}>
+                          <div className="fields">
+                          <div className="field">
+                            <label htmlFor="cab-payment-month">Month *</label>
+                            <select id="cab-payment-month" name="month" required>
+                              <option value="">Select month</option>
+                              {monthOptions.map((month) => (
+                                <option key={month} value={month}>
+                                  {month}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="field">
+                            <label htmlFor="cab-transaction-id">
+                              Transaction ID *
+                            </label>
+                            <input
+                              id="cab-transaction-id"
+                              name="transactionId"
+                              type="text"
+                              maxLength={100}
+                              required
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor="cab-payment-date">Payment date *</label>
+                            <input
+                              id="cab-payment-date"
+                              name="paymentDate"
+                              type="date"
+                              required
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor="cab-payment-amount">
+                              Payment amount *
+                            </label>
+                            <input
+                              id="cab-payment-amount"
+                              name="paymentAmount"
+                              type="text"
+                              required
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor="cab-payment-note">Note *</label>
+                            <textarea
+                              id="cab-payment-note"
+                              name="note"
+                              maxLength={2000}
+                              required
+                            />
+                          </div>
+                            </div>
+                            <button className="button yellow small" type="submit">
+                              {cabPaymentBusy ? "Saving..." : "Save payment details"}
+                            </button>
+                          </fieldset>
+                        </form>
+                        {cabPaymentError && (
+                          <p className="error" role="alert">
+                            {cabPaymentError}
+                          </p>
+                        )}
+                        {cabPaymentNotice && <p role="status">{cabPaymentNotice}</p>}
+                        <h4>Previous payment details</h4>
+                        {cabPayoutHistoryLoading && (
+                          <p role="status">Loading previous payment details...</p>
+                        )}
+                        {cabPayoutHistoryError && (
+                          <p className="error" role="alert">
+                            {cabPayoutHistoryError}
+                          </p>
+                        )}
+                        {!cabPayoutHistoryLoading && !cabPayoutHistoryError && (
+                          <div className="dashboard-table-scroll">
+                            <table className="dashboard-table admin-table">
+                              <thead>
+                                <tr>
+                                  {[
+                                    "Driver name",
+                                    "Cab name",
+                                    "Month",
+                                    "Transaction ID",
+                                    "Payment date",
+                                    "Payment amount",
+                                    "Note",
+                                  ].map((label) => (
+                                    <th key={label} scope="col">
+                                      {label}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {(cabPayoutHistory ?? []).length === 0 ? (
+                                  <tr>
+                                    <td colSpan={7} className="admin-empty">
+                                      No previous payment details found.
+                                    </td>
+                                  </tr>
+                                ) : (
+                                  (cabPayoutHistory ?? []).map((entry) => {
+                                    const monthText = /^\d{4}-\d{2}$/.test(entry.paymentMonth)
+                                      ? new Date(`${entry.paymentMonth}-01`).toLocaleString(
+                                          "en-IN",
+                                          { month: "short", year: "numeric" },
+                                        )
+                                      : entry.paymentMonth;
+                                    const paymentDate = Number.isFinite(
+                                      Date.parse(entry.scheduledAt),
+                                    )
+                                      ? new Date(entry.scheduledAt).toLocaleDateString(
+                                          "en-IN",
+                                        )
+                                      : entry.scheduledAt;
+                                    return (
+                                      <tr
+                                        key={`${cab.id}-${entry.transactionId}-${entry.paymentMonth}`}
+                                      >
+                                        <th scope="row">{cab.driver}</th>
+                                        <td>{cab.car}</td>
+                                        <td>{monthText}</td>
+                                        <td>{entry.transactionId}</td>
+                                        <td>{paymentDate}</td>
+                                        <td>{moneyFormat.format(entry.amount)}</td>
+                                        <td>{entry.note || "—"}</td>
+                                      </tr>
+                                    );
+                                  })
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                    </section>
                   </section>
                 ) : cabsError ? (
                   <p className="error" role="alert">
