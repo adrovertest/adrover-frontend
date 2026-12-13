@@ -77,6 +77,11 @@ MP4/MOV videos must be non-empty, browser-playable, have a readable finite durat
 and be at most 100 MB. The old `pricing.html#registration` URL redirects to
 `/register/`; Pricing remains a separate calculator and video-preview page.
 
+Contact enquiries are saved in the backend before the admin notification email is
+sent. The form distinguishes a saved enquiry from a failed notification or test-mode
+simulation. Apply the backend enquiry migrations and configure `Smtp:AdminEmail`
+and SMTP settings before deployment; see the backend API documentation.
+
 | URL                   | React source                   | Purpose                                   |
 | --------------------- | ------------------------------ | ----------------------------------------- |
 | `/contact/`           | `src/pages/Contact.tsx`        | Campaign handoff and local enquiry draft  |
