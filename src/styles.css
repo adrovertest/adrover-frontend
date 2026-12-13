@@ -1893,6 +1893,21 @@ footer {
   width: 100%;
   border-radius: 10px;
 }
+.reset-link, .reset-back {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.reset-link:hover, .reset-back:hover { text-decoration: underline; }
+.reset-back { margin-top: 24px; }
+.reset-actions { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.reset-notice { margin: 0; padding: 12px 14px; border-radius: 10px; background: #edf7f0; color: #15583b; font-size: 13px; line-height: 1.5; }
+.reset-hint { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.reset-error { margin: 0; color: #a32929; font-size: 13px; }
 .login-status {
   min-height: 20px;
   margin: -9px 0 0;
@@ -6076,6 +6091,43 @@ footer {
 .registration-fields .field input[type="file"] {
   display: none;
 }
+.registration-email-verification {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.registration-fields .registration-email-verification input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.registration-otp-button {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #b8d5c3;
+  border-radius: 8px;
+  background: #f1f8f3;
+  color: #15583b;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+.registration-otp-button:hover:not(:disabled) { background: #dcefe2; }
+.registration-otp-button:focus-visible { outline: 3px solid #e8ba37; outline-offset: 2px; }
+.registration-otp-button:disabled { opacity: .55; cursor: not-allowed; }
+.registration-otp-button-verify { background: #176a47; border-color: #176a47; color: #fff; }
+.registration-otp-button-verify:hover:not(:disabled) { background: #105136; }
+.registration-otp-button-verify.is-verified:disabled { background: #e9f5ed; border-color: #c3dec9; color: #176a47; opacity: 1; animation: otp-confirm 300ms ease-out; }
+@keyframes otp-confirm { from { transform: scale(.94); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .registration-otp-button-verify.is-verified:disabled { animation: none; } }
+.registration-otp-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12px; }
+.registration-otp-timer { color: #667567; font-variant-numeric: tabular-nums; }
+.registration-email-status { color: #56665b; }
+.registration-field-error { margin: 4px 0 0; color: #a32929; font-size: 12px; font-weight: 600; }
 .registration-upload {
   position: relative;
   display: flex;
