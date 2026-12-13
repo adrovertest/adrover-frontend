@@ -183,7 +183,7 @@ export function SavedRegistrations({
               to it later.
             </p>
           </div>
-          <a className="button yellow small" href="register/">
+          <a className="button yellow small" href="create-ad.html">
             Create a campaign
           </a>
         </div>

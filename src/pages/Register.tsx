@@ -1,14 +1,22 @@
 import { useEffect } from "react";
 import { AdvertiserRegistration } from "../components/AdvertiserRegistration";
-import { getDashboardDraftUrl } from "../lib/portal";
+import { getDashboardDraftUrl, isDemoSessionActive } from "../lib/portal";
+import { getClientToken } from "../lib/clientAuth";
 
 export function Register() {
   const draftId = new URLSearchParams(window.location.search).get("draft");
   useEffect(() => {
-    if (draftId) window.location.replace(getDashboardDraftUrl(draftId));
+    if (draftId) {
+      window.location.replace(getDashboardDraftUrl(draftId));
+      return;
+    }
+    if (getClientToken() || isDemoSessionActive()) {
+      window.location.replace("create-ad.html");
+    }
   }, [draftId]);
 
-  if (draftId) return <p className="wrap" role="status">Opening your client dashboard...</p>;
+  if (draftId || getClientToken() || isDemoSessionActive())
+    return <p className="wrap" role="status">Opening your campaign workspace...</p>;
 
   return (
     <>

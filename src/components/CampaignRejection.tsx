@@ -40,6 +40,8 @@ export function CampaignRejection({
   const cashPending = data?.refunds.some(
     (refund) => refund.paymentMethod === "Cash" && refund.status !== "Processed",
   );
+  // Unpaid campaigns have nothing to refund, so a refund-status load failure must not block them.
+  const blockedByLoad = Boolean(loadError) && ad.paidAmount > 0;
 
   async function submitCashRefund(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -185,7 +187,7 @@ export function CampaignRejection({
         <button
           type="button"
           className="button small admin-reject-button"
-          disabled={busy || loading || Boolean(loadError) || Boolean(cashPending)}
+          disabled={busy || loading || blockedByLoad || Boolean(cashPending)}
           onClick={() => dialogRef.current?.showModal()}
         >
           {rejected ? "Retry original refund" : "Reject campaign"}
@@ -215,7 +217,7 @@ export function CampaignRejection({
           recorded. Online refund processing is not immediate.
         </p>
         <form onSubmit={submit}>
-          <fieldset disabled={busy || loading || Boolean(loadError)}>
+          <fieldset disabled={busy || loading || blockedByLoad}>
             <div className="field">
               <label htmlFor="rejection-reason">Rejection reason</label>
               <textarea
@@ -267,7 +269,7 @@ export function CampaignRejection({
             Cancel
           </button>
         </form>
-        {loadError && (
+        {blockedByLoad && (
           <p className="error" role="alert">
             {loadError} Close this dialog and refresh the refund status.
           </p>

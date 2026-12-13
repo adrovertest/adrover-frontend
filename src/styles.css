@@ -3766,6 +3766,28 @@ footer {
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
+.admin-campaign-creative {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+.admin-campaign-creative figure {
+  margin: 0;
+}
+.admin-campaign-creative figcaption {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.admin-campaign-creative video,
+.admin-campaign-creative img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+  background: #000;
+  border-radius: 8px;
+}
 .admin-campaign-approval {
   border-top: 4px solid var(--green);
 }
