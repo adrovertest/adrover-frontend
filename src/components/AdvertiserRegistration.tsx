@@ -19,7 +19,15 @@ import {
   numberFormat,
 } from "../lib/campaign";
 import { payForCampaign } from "../lib/campaignPaymentApi";
-import { getClientToken, loginClient, registerClient } from "../lib/clientAuth";
+import {
+  AuthRequestError,
+  checkRegistrationContact,
+  getClientToken,
+  loginClient,
+  registerClient,
+  sendRegistrationEmailOtp,
+  verifyRegistrationEmailOtp,
+} from "../lib/clientAuth";
 import {
   getRegistrationDraft,
   saveRegistrationDraft,
@@ -95,6 +103,18 @@ export function AdvertiserRegistration({
   const [accountCreated, setAccountCreated] = useState(false);
   const [accountSignedIn, setAccountSignedIn] = useState(false);
   const [creatingAccount, setCreatingAccount] = useState(false);
+  const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
+  const [verifyingEmailOtp, setVerifyingEmailOtp] = useState(false);
+  const [emailOtpSentTo, setEmailOtpSentTo] = useState("");
+  const [emailOtpCode, setEmailOtpCode] = useState("");
+  const [verifiedEmailOtp, setVerifiedEmailOtp] = useState("");
+  const [emailOtpStatus, setEmailOtpStatus] = useState("");
+  const [emailOtpError, setEmailOtpError] = useState("");
+  const [otpDeadline, setOtpDeadline] = useState(0);
+  const [otpSeconds, setOtpSeconds] = useState(0);
+  const [phone, setPhone] = useState("");
+  const [phoneStatus, setPhoneStatus] = useState("");
+  const [phoneConflict, setPhoneConflict] = useState(false);
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
@@ -108,11 +128,21 @@ export function AdvertiserRegistration({
   const [videoUploaded, setVideoUploaded] = useState(false);
   const [assetsUploaded, setAssetsUploaded] = useState(false);
   const newDraftId = useRef(crypto.randomUUID());
+  const emailCheckVersion = useRef(0);
+  const phoneCheckVersion = useRef(0);
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
   const saveTimer = useRef<number | undefined>(undefined);
   const lastSaved = useRef("");
   const resumeAfterCreative = useRef<"review" | "payment">("review");
   const [saveStatus, setSaveStatus] = useState("");
+
+  useEffect(() => {
+    if (!otpDeadline) return;
+    const update = () => setOtpSeconds(Math.max(0, Math.ceil((otpDeadline - Date.now()) / 1000)));
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [otpDeadline]);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -363,10 +393,103 @@ export function AdvertiserRegistration({
     setBanner(file);
   }
 
+  async function checkEmailOnBlur(input: HTMLInputElement) {
+    if (accountCreated || sendingEmailOtp || verifyingEmailOtp || creatingAccount) return;
+    const version = ++emailCheckVersion.current;
+    const email = input.value.trim().toLowerCase();
+    if (!email || !input.validity.valid) {
+      setEmailOtpError("Enter a valid email address.");
+      return;
+    }
+    try {
+      await checkRegistrationContact({ email });
+      if (version === emailCheckVersion.current) setEmailOtpError("");
+    } catch (failure) {
+      if (version === emailCheckVersion.current)
+        setEmailOtpError(failure instanceof Error ? failure.message : "Could not check the email. Try again.");
+    }
+  }
+
+  async function checkPhoneOnBlur(input: HTMLInputElement) {
+    if (accountCreated || creatingAccount) return;
+    const version = ++phoneCheckVersion.current;
+    const value = input.value.trim();
+    if (!/^\d{10,20}$/.test(value)) {
+      setPhoneConflict(false);
+      setPhoneStatus("Enter 10 to 20 digits for your mobile number.");
+      return;
+    }
+    try {
+      await checkRegistrationContact({ phone: value });
+      if (version === phoneCheckVersion.current) {
+        setPhoneConflict(false);
+        setPhoneStatus("");
+      }
+    } catch (failure) {
+      if (version === phoneCheckVersion.current) {
+        setPhoneConflict(failure instanceof AuthRequestError && failure.status === 409);
+        setPhoneStatus(failure instanceof Error ? failure.message : "Could not check the mobile number. Try again.");
+      }
+    }
+  }
+
+  async function sendEmailOtp(form: HTMLFormElement | null) {
+    if (!form || sendingEmailOtp || creatingAccount) return;
+    const email = form.elements.namedItem("client-email");
+    if (!(email instanceof HTMLInputElement) || !email.reportValidity()) return;
+    const recipient = email.value.trim().toLowerCase();
+    emailCheckVersion.current++;
+    setError("");
+    setEmailOtpStatus("");
+    setEmailOtpError("");
+    setEmailOtpSentTo("");
+    setEmailOtpCode("");
+    setVerifiedEmailOtp("");
+    setOtpDeadline(0);
+    setOtpSeconds(0);
+    setSendingEmailOtp(true);
+    const deadline = Date.now() + 10 * 60 * 1000;
+    try {
+      await sendRegistrationEmailOtp(recipient);
+      setEmailOtpSentTo(recipient);
+      setOtpDeadline(deadline);
+      setOtpSeconds(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+      setEmailOtpStatus(`Code sent to ${recipient}.`);
+    } catch (failure) {
+      setEmailOtpError(
+        failure instanceof Error
+          ? failure.message
+          : "Could not send the verification code. Try again.",
+      );
+    } finally {
+      setSendingEmailOtp(false);
+    }
+  }
+
+  async function verifyEmailOtp() {
+    if (!emailOtpSentTo || !otpSeconds || sendingEmailOtp || verifyingEmailOtp || creatingAccount) return;
+    if (!/^\d{6}$/.test(emailOtpCode)) {
+      setEmailOtpStatus("Enter the six-digit code to verify your email.");
+      return;
+    }
+    setEmailOtpStatus("");
+    setVerifiedEmailOtp("");
+    setVerifyingEmailOtp(true);
+    try {
+      await verifyRegistrationEmailOtp(emailOtpSentTo, emailOtpCode);
+      setVerifiedEmailOtp(emailOtpCode);
+      setEmailOtpStatus("Email verified");
+    } catch (failure) {
+      setEmailOtpStatus(failure instanceof Error ? failure.message : "Could not verify the code. Try again.");
+    } finally {
+      setVerifyingEmailOtp(false);
+    }
+  }
+
   async function submitClient(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    if (creatingAccount || !form.reportValidity()) return;
+    if (creatingAccount || sendingEmailOtp || verifyingEmailOtp || !form.reportValidity()) return;
     if (accountSignedIn && !getClientToken()) {
       setAccountSignedIn(false);
       setError(
@@ -389,6 +512,18 @@ export function AdvertiserRegistration({
       return;
     }
     const password = String(data.get("client-password") ?? "");
+    const emailOtp = String(data.get("client-email-otp") ?? "").trim();
+    if (
+      !accountCreated &&
+      (emailOtpSentTo !== next.email || !/^\d{6}$/.test(emailOtp) || verifiedEmailOtp !== emailOtp || Date.now() >= otpDeadline)
+    ) {
+      setError("Request a code for this email and verify it before continuing.");
+      return;
+    }
+    if (!accountCreated && phoneConflict) {
+      setError("Use another mobile number or sign in to your existing account.");
+      return;
+    }
     if (
       !accountSignedIn &&
       password !== String(data.get("client-password-confirm") ?? "")
@@ -414,6 +549,7 @@ export function AdvertiserRegistration({
           phone: next.phone,
           fullName: next.name,
           password,
+          emailOtp,
           advertisement: {
             ...progress,
             id,
@@ -442,11 +578,18 @@ export function AdvertiserRegistration({
         failure instanceof Error
           ? failure.message
           : "Could not create or sign in to your account.";
-      setError(
-        created
+      if (!created && failure instanceof AuthRequestError && failure.status === 409 && failure.field === "phone") {
+        setPhoneConflict(true);
+        setPhoneStatus(message);
+        setError("");
+      } else if (!created && failure instanceof AuthRequestError && failure.status === 409 && failure.field === "email") {
+        setEmailOtpError(message);
+        setError("");
+      } else {
+        setError(created
           ? `Your account and campaign draft are saved. ${message} Retry here, or sign in later to continue setup.`
-          : message,
-      );
+          : message);
+      }
     } finally {
       setCreatingAccount(false);
     }
@@ -1007,17 +1150,93 @@ export function AdvertiserRegistration({
                 </div>
                 <div className="field">
                   <label htmlFor="client-email">Email (username) *</label>
-                  <input
-                    id="client-email"
-                    name="client-email"
-                    type="email"
-                    autoComplete="username"
-                    required
-                    maxLength={254}
-                    readOnly={accountCreated || creatingAccount}
-                    defaultValue={client.email}
-                  />
+                  <div className="registration-email-verification">
+                    <input
+                      id="client-email"
+                      name="client-email"
+                      type="email"
+                      autoComplete="username"
+                      required
+                      maxLength={254}
+                      readOnly={accountCreated || creatingAccount || sendingEmailOtp || verifyingEmailOtp || Boolean(verifiedEmailOtp && otpSeconds)}
+                      defaultValue={client.email}
+                      onBlur={(event) => void checkEmailOnBlur(event.currentTarget)}
+                      onChange={() => {
+                        emailCheckVersion.current++;
+                        setEmailOtpSentTo("");
+                        setEmailOtpCode("");
+                        setVerifiedEmailOtp("");
+                        setEmailOtpStatus("");
+                        setEmailOtpError("");
+                        setOtpDeadline(0);
+                        setOtpSeconds(0);
+                      }}
+                      aria-invalid={Boolean(emailOtpError)}
+                      aria-describedby={emailOtpError ? "email-otp-error" : undefined}
+                    />
+                    {!accountCreated && (verifiedEmailOtp && otpSeconds ? (
+                      <button className="registration-otp-button" type="button"
+                        disabled={creatingAccount}
+                        onClick={() => {
+                          emailCheckVersion.current++;
+                          setVerifiedEmailOtp("");
+                          setEmailOtpSentTo("");
+                          setEmailOtpCode("");
+                          setEmailOtpStatus("");
+                          setOtpDeadline(0);
+                          setOtpSeconds(0);
+                        }}>
+                        Change
+                      </button>
+                    ) : (
+                      <button className="registration-otp-button" type="button"
+                        disabled={creatingAccount || sendingEmailOtp || verifyingEmailOtp}
+                        onClick={(event) => void sendEmailOtp(event.currentTarget.form)}>
+                        {sendingEmailOtp ? "Sending..." : emailOtpSentTo ? "Resend" : "Send code"}
+                      </button>
+                    ))}
+                  </div>
+                  {emailOtpError && <p className="registration-field-error" id="email-otp-error" role="alert">{emailOtpError}</p>}
                 </div>
+                {!accountCreated && (
+                  <div className="field">
+                    <label htmlFor="client-email-otp">Email verification code *</label>
+                    <div className="registration-email-verification">
+                      <input
+                        id="client-email-otp"
+                        name="client-email-otp"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        pattern="[0-9]{6}"
+                        maxLength={6}
+                        placeholder="6-digit code"
+                        value={emailOtpCode}
+                        onChange={(event) => {
+                          setEmailOtpCode(event.target.value);
+                          setVerifiedEmailOtp("");
+                          setEmailOtpStatus("");
+                        }}
+                        readOnly={creatingAccount || sendingEmailOtp || verifyingEmailOtp || Boolean(verifiedEmailOtp && otpSeconds)}
+                        aria-describedby="email-otp-guidance"
+                      />
+                      <button className={`registration-otp-button registration-otp-button-verify${verifiedEmailOtp && otpSeconds ? " is-verified" : ""}`} type="button"
+                        disabled={!emailOtpSentTo || !otpSeconds || creatingAccount || sendingEmailOtp || verifyingEmailOtp || Boolean(verifiedEmailOtp)}
+                        onClick={() => void verifyEmailOtp()}>
+                        {verifiedEmailOtp && otpSeconds ? <><span aria-hidden="true">&#10003;</span> Verified</> : verifyingEmailOtp ? "Checking..." : "Verify"}
+                      </button>
+                    </div>
+                    <div className="registration-otp-meta" id="email-otp-guidance">
+                      {emailOtpSentTo && (
+                        <span className={otpSeconds ? "registration-otp-timer" : "registration-field-error"}>
+                          {otpSeconds ? `Expires in ${Math.floor(otpSeconds / 60)}:${String(otpSeconds % 60).padStart(2, "0")}` : "Code expired. Resend to continue."}
+                        </span>
+                      )}
+                      <span className={verifiedEmailOtp && otpSeconds ? "visually-hidden" : "registration-email-status"} role="status">
+                        {otpSeconds || !emailOtpSentTo ? emailOtpStatus : ""}
+                      </span>
+                    </div>
+                  </div>
+                )}
                 <div className="field">
                   <label htmlFor="client-phone">Mobile number *</label>
                   <input
@@ -1030,8 +1249,19 @@ export function AdvertiserRegistration({
                     title="Enter 10 to 20 digits, without spaces or a plus sign."
                     maxLength={20}
                     readOnly={accountCreated || creatingAccount}
-                    defaultValue={client.phone}
+                    value={phone}
+                    onBlur={(event) => void checkPhoneOnBlur(event.currentTarget)}
+                    onChange={(event) => {
+                      phoneCheckVersion.current++;
+                      setPhone(event.target.value);
+                      if (phoneConflict) setError("");
+                      setPhoneConflict(false);
+                      setPhoneStatus("");
+                    }}
+                    aria-invalid={Boolean(phoneStatus)}
+                    aria-describedby={phoneStatus ? "registration-phone-status" : undefined}
                   />
+                  {phoneStatus && <p className="registration-field-error" id="registration-phone-status" role="alert">{phoneStatus}</p>}
                 </div>
                 <div className="field full">
                   <label htmlFor="client-area">Preferred service area *</label>
@@ -1086,10 +1316,10 @@ export function AdvertiserRegistration({
                 <span aria-hidden="true">i</span>
                 {accountCreated
                   ? "Your account has been created."
-                  : "Continuing creates your client account immediately."}{" "}
+                  : "Enter the code sent to your email to create your account."}{" "}
                 Your campaign draft is saved with the account, then its video
-                and banner upload immediately after sign-in. Contact details are
-                not verified.
+                and banner upload immediately after sign-in. Your mobile number
+                is not verified here.
               </p>
               <p className="error registration-error" role="alert">
                 {error}
@@ -1102,14 +1332,14 @@ export function AdvertiserRegistration({
                   className="button ghost"
                   type="button"
                   onClick={() => setStep("creative")}
-                  disabled={creatingAccount}
+                  disabled={creatingAccount || sendingEmailOtp || verifyingEmailOtp}
                 >
                   Back
                 </button>
                 <button
                   className="button yellow"
                   type="submit"
-                  disabled={creatingAccount}
+                  disabled={creatingAccount || sendingEmailOtp || verifyingEmailOtp}
                 >
                   {creatingAccount ? "Creating account..." : "Continue"}
                 </button>

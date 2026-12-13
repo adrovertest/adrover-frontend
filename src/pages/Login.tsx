@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { LoginJourney } from "../components/LoginJourney";
+import { ForgotPassword } from "../components/ForgotPassword";
 import { loginClient } from "../lib/clientAuth";
 import { getDemoRedirect, startDemoSession } from "../lib/portal";
 
@@ -8,6 +9,7 @@ export function Login() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [recovering, setRecovering] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -43,6 +45,7 @@ export function Login() {
         </aside>
 
         <div className="login-form-panel">
+          {recovering ? <ForgotPassword initialEmail={email} onBack={(value) => { setEmail(value); setError(""); setRecovering(false); }} /> : <>
           <div className="login-form-heading">
             <span className="eyebrow">CLIENT LOGIN</span>
             <h2>Welcome back</h2>
@@ -83,7 +86,7 @@ export function Login() {
             </div>
 
             <div className="login-options">
-              <a href="contact.html#launch-notes">Need help signing in?</a>
+              <button type="button" className="reset-link" onClick={() => { setError(""); setRecovering(true); }}>Forgot password?</button>
             </div>
 
             <button className="button yellow login-submit" type="submit" disabled={busy}>
@@ -102,6 +105,7 @@ export function Login() {
           <p className="login-disclaimer">
             Use the email address and password for your client account.
           </p>
+          </>}
         </div>
       </div>
     </section>

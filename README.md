@@ -61,6 +61,18 @@ saves pending edits before updating the campaign card. The popup shows save
 failures and lets you retry or discard unsaved changes. On Review, choose the requested start
 date and accept the terms before continuing to payment. Creating a draft or
 uploading files does not charge the client.
+New advertisers request a six-digit email verification code in the account form,
+verify it inline and submit it when creating their account. The form shows an
+expiry countdown and checks email and mobile availability when each field loses
+focus, even before email verification. Changing the email or code requires verification
+again. Existing accounts continue to sign in as before. Deploy this frontend
+only after the backend send, verify and contact-check endpoints, database migration and Zoho
+transactional SMTP settings are ready; see the backend API documentation. This
+verifies the email address, not the mobile number. Client login also offers
+email-code password recovery, checking for an active client before offering to send
+a code. It requires the updated backend password-reset endpoints, the email OTP
+database migration, and configured transactional SMTP. This check exposes account
+eligibility, so protect the public endpoint against abuse.
 MP4/MOV videos must be non-empty, browser-playable, have a readable finite duration
 and be at most 100 MB. The old `pricing.html#registration` URL redirects to
 `/register/`; Pricing remains a separate calculator and video-preview page.
