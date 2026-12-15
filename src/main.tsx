@@ -6,6 +6,7 @@ import { Faq } from "./pages/Faq";
 import { Pricing } from "./pages/Pricing";
 import { Register } from "./pages/Register";
 import { Contact } from "./pages/Contact";
+import { Partner } from "./pages/Partner";
 import { Login } from "./pages/Login";
 import { Dashboard } from "./pages/Dashboard";
 import { Profile } from "./pages/Profile";
@@ -25,6 +26,7 @@ const pages = {
   "faq.html": Faq,
   "pricing.html": Pricing,
   "register.html": Register,
+  "partner.html": Partner,
   "contact.html": Contact,
   "login.html": Login,
   "dashboard.html": Dashboard,

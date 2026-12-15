@@ -14,6 +14,7 @@ const navigation = [
   ["index.html", "Home"],
   ["pricing.html", "Pricing"],
   ["register/", "Register"],
+  ["partner/", "Partner with Us"],
   ["contact.html", "Contact us"],
   ["login.html", "Log in"],
   ["driver-login.html", "Driver login"],
@@ -62,7 +63,8 @@ export function Layout({
       href={href}
       aria-current={
         currentPage === href ||
-        (currentPage === "register.html" && href === "register/")
+        (currentPage === "register.html" && href === "register/") ||
+        (currentPage === "partner.html" && href === "partner/")
           ? "page"
           : undefined
       }

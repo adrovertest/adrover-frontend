@@ -1,5 +1,5 @@
 const pageNames = new Set([
-  "index", "faq", "pricing", "register", "contact", "login", "dashboard",
+  "index", "faq", "pricing", "register", "partner", "contact", "login", "dashboard",
   "profile", "create-ad", "advertisements", "view-ad", "payments",
   "admin-login", "admin", "driver-login", "driver",
 ]);

@@ -24,7 +24,7 @@ export function useClientResource<T>(load: () => Promise<T>) {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    setError("");
+      setError("");
     setData(null);
     loadOnce(load)
       .then((value) => {
