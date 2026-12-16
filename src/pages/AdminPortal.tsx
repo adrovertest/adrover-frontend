@@ -244,7 +244,12 @@ export function AdminPortal() {
     refresh: refreshEnquiries,
   } = useClientResource(loadApiEnquiries);
   const [search, setSearch] = useState("");
+  const [serviceArea, setServiceArea] = useState("All service areas");
+  const [availability, setAvailability] = useState("All availability");
+  const [paymentMonth, setPaymentMonth] = useState("All months");
+  const [paymentYear, setPaymentYear] = useState("All years");
   const [status, setStatus] = useState("");
+
   const [liveCabs, setLiveCabs] = useState<CabDriver[] | null>(null);
   const [cabsError, setCabsError] = useState("");
   const [cabsTab, setCabsTab] = useState<"drivers" | "payments">("drivers");
@@ -354,17 +359,36 @@ export function AdminPortal() {
     matches(entry.name, entry.email, entry.contact),
   );
   const filteredCabs = cabs.filter((cab) =>
-    matches(cab.driver, cab.car, cab.phone, cab.email, cab.area, cab.screenId),
+    matches(cab.driver, cab.car, cab.phone, cab.email, cab.area, cab.screenId) &&
+    (serviceArea === "All service areas" || cab.area === serviceArea) &&
+    (availability === "All availability" || cab.status === availability),
   );
-  const filteredCabPayments = (cabPayments ?? []).filter((entry) =>
-    matches(
-      entry.driver,
-      entry.car,
-      entry.transactionId,
-      entry.status,
-      entry.reference ?? "",
+  const cabServiceAreas = Array.from(new Set(cabs.map((cab) => cab.area).filter(Boolean))).sort();
+
+  const filteredCabPayments = (cabPayments ?? []).filter((entry) => {
+    const paymentDate = new Date(entry.paidAt ?? entry.periodStart);
+    const month = monthOptions[paymentDate.getMonth()] ?? "";
+    const year = String(paymentDate.getFullYear());
+    return (
+      matches(
+        entry.driver,
+        entry.car,
+        entry.transactionId,
+        entry.status,
+        entry.reference ?? "",
+      ) &&
+      (paymentMonth === "All months" || month === paymentMonth) &&
+      (paymentYear === "All years" || year === paymentYear)
+    );
+  });
+  const paymentYears = Array.from(
+    new Set(
+      (cabPayments ?? []).map((entry) => {
+        const date = new Date(entry.paidAt ?? entry.periodStart);
+        return Number.isFinite(date.getTime()) ? String(date.getFullYear()) : "";
+      }).filter(Boolean),
     ),
-  );
+  ).sort((left, right) => Number(right) - Number(left));
   const liveCampaigns = clients
     .flatMap((entry) => entry.ads)
     .filter(
@@ -554,8 +578,13 @@ export function AdminPortal() {
               <span className="eyebrow">ADROVER OPERATIONS</span>
               <h1>{title}</h1>
               <p>
-                Manage your client journey, campaign reviews and fleet
-                information.
+                {section === "cabs"
+                  ? "Manage your drivers, vehicles and payouts."
+                  : section === "enquiries"
+                    ? "Review and respond to customer enquiries."
+                    : section === "clients"
+                      ? "Manage client accounts and campaign access."
+                      : "Manage your client journey, campaign reviews and fleet information."}
               </p>
             </div>
           </header>
@@ -713,7 +742,7 @@ export function AdminPortal() {
                 </section>
               </>
             )}
-            {["clients", "enquiries", "cabs", "approvals"].includes(
+            {["clients", "enquiries", "approvals"].includes(
               section,
             ) && (
               <div className="field admin-search">
@@ -1058,6 +1087,32 @@ export function AdminPortal() {
                       live fleet telemetry.
                     </p>
                   </div>
+                  {cabsTab === "drivers" ? (
+                    <CreateDriver
+                      onCreated={() => {
+                        setSearch("");
+                        setServiceArea("All service areas");
+                        setAvailability("All availability");
+                        setResult(loadData());
+                        refreshCabs();
+                      }}
+                    />
+                  ) : cabs[0] ? (
+                    <a
+                      className="button yellow small cabs-record-payment"
+                      href={adminLink("cab", cabs[0].id)}
+                    >
+                      + Record payment
+                    </a>
+                  ) : (
+                    <button
+                      className="button yellow small cabs-record-payment"
+                      type="button"
+                      disabled
+                    >
+                      + Record payment
+                    </button>
+                  )}
                 </div>
                 <div
                   className="cabs-tabs"
@@ -1070,12 +1125,12 @@ export function AdminPortal() {
                     className={`cabs-tab-button ${cabsTab === "drivers" ? "is-active" : ""}`}
                     aria-selected={cabsTab === "drivers"}
                     aria-pressed={cabsTab === "drivers"}
-                    onClick={() => setCabsTab("drivers")}
+                    onClick={() => {
+                      setCabsTab("drivers");
+                      setSearch("");
+                    }}
                   >
                     <span className="cabs-tab-title">Drivers</span>
-                    <span className="cabs-tab-meta">
-                      Directory and driver operations
-                    </span>
                   </button>
                   <button
                     type="button"
@@ -1085,22 +1140,53 @@ export function AdminPortal() {
                     aria-pressed={cabsTab === "payments"}
                     onClick={() => {
                       setCabsTab("payments");
+                      setSearch("");
+                      setPaymentMonth("All months");
+                      setPaymentYear("All years");
                       refreshCabPayments();
                     }}
                   >
                     <span className="cabs-tab-title">Payments</span>
-                    <span className="cabs-tab-meta">Driver payout ledger</span>
                   </button>
                 </div>
                 {cabsTab === "drivers" && (
                   <>
-                    <CreateDriver
-                      onCreated={() => {
-                        setSearch("");
-                        setResult(loadData());
-                        refreshCabs();
-                      }}
-                    />
+                    <div className="cabs-toolbar">
+                      <div className="field cabs-search-field">
+                        <label htmlFor="cabs-search">Search cabs &amp; drivers</label>
+                        <input
+                          id="cabs-search"
+                          type="search"
+                          value={search}
+                          onChange={(event) => setSearch(event.target.value)}
+                          placeholder="Search by driver, vehicle number or phone"
+                        />
+                      </div>
+                      <div className="field cabs-filter-field">
+                        <label htmlFor="cabs-area">Service area</label>
+                        <select
+                          id="cabs-area"
+                          value={serviceArea}
+                          onChange={(event) => setServiceArea(event.target.value)}
+                        >
+                          <option>All service areas</option>
+                          {cabServiceAreas.map((area) => <option key={area}>{area}</option>)}
+                        </select>
+                      </div>
+                      <div className="field cabs-filter-field">
+                        <label htmlFor="cabs-availability">Availability</label>
+                        <select
+                          id="cabs-availability"
+                          value={availability}
+                          onChange={(event) => setAvailability(event.target.value)}
+                        >
+                          <option>All availability</option>
+                          <option>Available</option>
+                          <option>Assigned</option>
+                          <option>Maintenance</option>
+                        </select>
+                      </div>
+                    </div>
                     {cabsError && (
                       <p className="error" role="alert">
                         {cabsError}
@@ -1185,6 +1271,32 @@ export function AdminPortal() {
                 )}
                 {cabsTab === "payments" && (
                   <>
+                    <div className="cabs-payment-toolbar">
+                      <div className="field cabs-payment-search">
+                        <label htmlFor="cabs-payment-search">Search driver payments</label>
+                        <input
+                          id="cabs-payment-search"
+                          type="search"
+                          value={search}
+                          onChange={(event) => setSearch(event.target.value)}
+                          placeholder="Search driver, car, transaction or reference"
+                        />
+                      </div>
+                      <div className="field cabs-payment-filter">
+                        <label htmlFor="cabs-payment-month">Month</label>
+                        <select id="cabs-payment-month" value={paymentMonth} onChange={(event) => setPaymentMonth(event.target.value)}>
+                          <option>All months</option>
+                          {monthOptions.map((month) => <option key={month}>{month}</option>)}
+                        </select>
+                      </div>
+                      <div className="field cabs-payment-filter">
+                        <label htmlFor="cabs-payment-year">Year</label>
+                        <select id="cabs-payment-year" value={paymentYear} onChange={(event) => setPaymentYear(event.target.value)}>
+                          <option>All years</option>
+                          {paymentYears.map((year) => <option key={year}>{year}</option>)}
+                        </select>
+                      </div>
+                    </div>
                     {cabsError && (
                       <p className="error" role="alert">
                         {cabsError}

@@ -3553,38 +3553,200 @@ footer {
   gap: 12px;
 }
 .cabs-tabs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  display: flex;
+  align-items: end;
+  gap: 4px;
   margin: 8px 0 16px;
+  border-bottom: 1px solid #dfe4da;
 }
 .cabs-tab-button {
+  min-height: 40px;
+  padding: 8px 12px 10px;
+}
+.cabs-payments-heading {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: flex-start;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: linear-gradient(180deg, #f8fbf8 0%, #f1f5f2 100%);
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.cabs-payments-heading h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.cabs-payments-heading p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.cabs-record-payment {
+  flex: none;
+  min-height: 40px;
+  padding: 8px 16px;
+}
+.cabs-record-payment::before {
+  content: none;
+}
+.cabs-payment-toolbar {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) 180px 140px;
+  align-items: end;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+.cabs-payment-toolbar .field {
+  margin: 0;
+}
+.cabs-payment-toolbar input,
+.cabs-payment-toolbar select {
+  width: 100%;
+}
+.cabs-toolbar {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) 220px 180px;
+  align-items: end;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.cabs-toolbar .field,
+.cabs-payment-search {
+  margin: 0;
+}
+.cabs-search-field input,
+.cabs-filter-field select,
+.cabs-payment-search input {
+  width: 100%;
+}
+.cabs-payment-search {
+  max-width: 520px;
+  margin: 0 0 16px;
+}
+.dashboard-panel-heading > .admin-create-driver {
+  order: 2;
+  margin: 0 0 16px auto;
+  min-width: 145px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.dashboard-panel-heading > .admin-create-driver:not([open]) {
+  padding: 0;
+}
+.dashboard-panel-heading > .admin-create-driver > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--yellow);
   color: var(--ink);
-  text-align: left;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.dashboard-panel-heading > .admin-create-driver > summary::before {
+  content: "+";
+  margin-right: 8px;
+  font-size: 20px;
+  line-height: 1;
+}
+.dashboard-panel-heading > .admin-create-driver > summary::-webkit-details-marker {
+  display: none;
+}
+.dashboard-panel-heading > .admin-create-driver[open] {
+  width: 100%;
+  margin: 16px 0 0;
+  order: 3;
+}
+.dashboard-panel-heading > .admin-create-driver[open] > summary {
+  width: fit-content;
+}
+.dashboard-panel-heading > .admin-create-driver[open] > form {
+  margin-top: 14px;
+}
+@media (max-width: 1000px) {
+  .cabs-payment-toolbar {
+    grid-template-columns: minmax(260px, 1fr) 170px;
+  }
+  .cabs-payment-toolbar .cabs-payment-filter:last-child {
+    grid-column: 1 / -1;
+  }
+  .cabs-toolbar {
+    grid-template-columns: minmax(260px, 1fr) 180px;
+  }
+  .cabs-toolbar .cabs-filter-field:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 700px) {
+  .cabs-payments-heading {
+    align-items: flex-start;
+  }
+  .cabs-record-payment {
+    padding-inline: 12px;
+  }
+  .cabs-payment-toolbar {
+    grid-template-columns: 1fr;
+  }
+  .cabs-payment-toolbar .cabs-payment-filter:last-child {
+    grid-column: auto;
+  }
+  .cabs-toolbar {
+    grid-template-columns: 1fr;
+  }
+  .cabs-toolbar .cabs-filter-field:last-child {
+    grid-column: auto;
+  }
+  .dashboard-panel-heading > .admin-create-driver {
+    width: 100%;
+    margin: 4px 0 12px;
+  }
+  .dashboard-panel-heading > .admin-create-driver > summary {
+    width: 100%;
+  }
+}
+
+.cabs-tab-button {
+  position: relative;
+  display: flex;
+  min-width: 72px;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0;
+  padding: 8px 12px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  text-align: center;
+  transition: color 0.2s ease;
 }
 .cabs-tab-button:hover,
 .cabs-tab-button:focus-visible {
-  border-color: var(--green);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--green) 20%, transparent);
-  transform: translateY(-1px);
+  color: var(--ink);
 }
 .cabs-tab-button.is-active {
-  border-color: var(--green);
-  background: linear-gradient(180deg, #eaf5ee 0%, #e1efe6 100%);
-  box-shadow: inset 0 0 0 1px var(--green);
+  color: var(--ink);
+  background: transparent;
+  box-shadow: none;
+}
+.cabs-tab-button.is-active::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--ink);
 }
 .cabs-tab-title {
   font-weight: 700;
-  font-size: 15px;
+  font-size: 13px;
+  line-height: 1.2;
 }
 .cabs-tab-meta {
   font-size: 12px;
@@ -3618,6 +3780,12 @@ footer {
   color: #075e36;
 }
 @media (max-width: 600px) {
+  .cabs-tabs {
+    display: flex;
+  }
+  .cabs-payments-heading {
+    flex-wrap: wrap;
+  }
   .enquiry-summary {
     grid-template-columns: minmax(0, 1fr);
   }
