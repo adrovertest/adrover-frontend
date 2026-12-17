@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import {
   getAdminClients,
   getAdminEnquiries,
@@ -44,6 +44,8 @@ const sections = [
   ["cabs", "Cabs & drivers", "car"],
   ["approvals", "Ad approvals", "check"],
 ] as const;
+
+const emptyCabs: CabDriver[] = [];
 
 type DriverPaymentRow = {
   driverId: string;
@@ -203,6 +205,8 @@ export function AdminPortal() {
   const params = new URLSearchParams(window.location.search);
   const section = params.get("section") ?? "dashboard";
   const id = params.get("id");
+  const pickingPaymentDriver = section === "cabs" && params.get("pick") === "payment";
+  const paymentDetailsRequested = section === "cab" && params.get("payment") === "1";
   const loadDashboardSummary = useCallback(
     () =>
       section === "dashboard"
@@ -250,9 +254,18 @@ export function AdminPortal() {
   const [paymentYear, setPaymentYear] = useState("All years");
   const [status, setStatus] = useState("");
 
-  const [liveCabs, setLiveCabs] = useState<CabDriver[] | null>(null);
-  const [cabsError, setCabsError] = useState("");
-  const [cabsTab, setCabsTab] = useState<"drivers" | "payments">("drivers");
+  const [cabsTab, setCabsTab] = useState<"drivers" | "payments">(
+    params.get("tab") === "payments" ? "payments" : "drivers",
+  );
+  const [pickerTab, setPickerTab] = useState<"all" | "recent">("all");
+  const [recentDrivers, setRecentDrivers] = useState<string[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(sessionStorage.getItem("adrover-recent-payment-drivers") ?? "[]");
+      return Array.isArray(saved) ? saved.filter((value): value is string => typeof value === "string") : [];
+    } catch {
+      return [];
+    }
+  });
   const [cabPaymentNotice, setCabPaymentNotice] = useState("");
   const [cabPaymentError, setCabPaymentError] = useState("");
   const [cabPaymentBusy, setCabPaymentBusy] = useState(false);
@@ -268,25 +281,18 @@ export function AdminPortal() {
           ? "approvals"
           : section;
   const { data, error } = result;
-  function refreshCabs() {
-    if (section !== "cab" && section !== "cabs") return;
-    listDrivers().then(
-      (drivers) => {
-        setLiveCabs(drivers);
-        setCabsError("");
-      },
-      (loadError) => {
-        setLiveCabs(null);
-        setCabsError(
-          loadError instanceof Error
-            ? loadError.message
-            : "The driver directory could not be loaded.",
-        );
-      },
-    );
-  }
-  useEffect(refreshCabs, []);
-  const cabs = liveCabs ?? [];
+  const loadCabs = useCallback(
+    () => section === "cab" || section === "cabs"
+      ? listDrivers()
+      : Promise.resolve(null),
+    [section],
+  );
+  const {
+    data: liveCabs,
+    error: cabsError,
+    refresh: refreshCabs,
+  } = useClientResource(loadCabs);
+  const cabs = liveCabs ?? emptyCabs;
   const loadCabPayments = useCallback(async () => {
     if (section !== "cabs" || cabsTab !== "payments") return [];
     if (cabs.length === 0) return [];
@@ -364,6 +370,11 @@ export function AdminPortal() {
     (availability === "All availability" || cab.status === availability),
   );
   const cabServiceAreas = Array.from(new Set(cabs.map((cab) => cab.area).filter(Boolean))).sort();
+  const pickerCabs = cabs.filter((driver) =>
+    matches(driver.id, driver.driver, driver.car, driver.phone) &&
+    (serviceArea === "All service areas" || driver.area === serviceArea) &&
+    (pickerTab === "all" || recentDrivers.includes(driver.id)),
+  );
 
   const filteredCabPayments = (cabPayments ?? []).filter((entry) => {
     const paymentDate = new Date(entry.paidAt ?? entry.periodStart);
@@ -575,10 +586,12 @@ export function AdminPortal() {
         {section !== "ad" && (
           <header className="dashboard-heading">
             <div>
-              <span className="eyebrow">ADROVER OPERATIONS</span>
-              <h1>{title}</h1>
+              <span className="eyebrow">{pickingPaymentDriver || paymentDetailsRequested ? "OPERATIONS / CABS & DRIVERS / PAYMENTS" : "ADROVER OPERATIONS"}</span>
+              <h1>{pickingPaymentDriver || paymentDetailsRequested ? "Record driver payment" : title}</h1>
               <p>
-                {section === "cabs"
+                {pickingPaymentDriver || paymentDetailsRequested
+                  ? "Records a payment already made. No money is transferred."
+                  : section === "cabs"
                   ? "Manage your drivers, vehicles and payouts."
                   : section === "enquiries"
                     ? "Review and respond to customer enquiries."
@@ -1077,7 +1090,7 @@ export function AdminPortal() {
                   )}
               </section>
             )}
-            {section === "cabs" && (
+            {section === "cabs" && !pickingPaymentDriver && (
               <section className="dashboard-panel">
                 <div className="dashboard-panel-heading">
                   <div>
@@ -1097,21 +1110,13 @@ export function AdminPortal() {
                         refreshCabs();
                       }}
                     />
-                  ) : cabs[0] ? (
+                  ) : (
                     <a
                       className="button yellow small cabs-record-payment"
-                      href={adminLink("cab", cabs[0].id)}
+                      href={`${adminLink("cabs")}&pick=payment`}
                     >
                       + Record payment
                     </a>
-                  ) : (
-                    <button
-                      className="button yellow small cabs-record-payment"
-                      type="button"
-                      disabled
-                    >
-                      + Record payment
-                    </button>
                   )}
                 </div>
                 <div
@@ -1407,23 +1412,104 @@ export function AdminPortal() {
                 )}
               </section>
             )}
+            {pickingPaymentDriver && (
+              <section className="dashboard-panel payment-driver-picker" aria-label="Find a driver for payment">
+                <a className="text-link" href={`${adminLink("cabs")}&tab=payments`}>
+                  &larr; Back to payments
+                </a>
+                <ol className="payment-picker-steps" aria-label="Payment steps">
+                  <li aria-current="step"><span>1</span> Find driver</li>
+                  <li><span>2</span> Payment details</li>
+                </ol>
+                <div className="field payment-picker-search">
+                  <label htmlFor="payment-driver-search">Find a driver</label>
+                  <input
+                    id="payment-driver-search"
+                    type="search"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Driver ID, vehicle number, mobile or name"
+                  />
+                  <p className="fine">Enter a name, driver ID, vehicle number or mobile, or browse below.</p>
+                </div>
+                <div className="cabs-tabs" role="group" aria-label="Driver list">
+                  <button type="button" className={`cabs-tab-button ${pickerTab === "all" ? "is-active" : ""}`} aria-pressed={pickerTab === "all"} onClick={() => setPickerTab("all")}>All drivers</button>
+                  <button type="button" className={`cabs-tab-button ${pickerTab === "recent" ? "is-active" : ""}`} aria-pressed={pickerTab === "recent"} onClick={() => setPickerTab("recent")}>Recently viewed</button>
+                </div>
+                <div className="payment-picker-filters">
+                  <div className="field">
+                    <label htmlFor="payment-driver-area">Service area</label>
+                    <select id="payment-driver-area" value={serviceArea} onChange={(event) => setServiceArea(event.target.value)}>
+                      <option>All service areas</option>
+                      {cabServiceAreas.map((area) => <option key={area}>{area}</option>)}
+                    </select>
+                  </div>
+                  <button type="button" className="text-link payment-picker-clear" onClick={() => { setSearch(""); setServiceArea("All service areas"); }}>Clear filters</button>
+                </div>
+                {cabsError && <p className="error" role="alert">{cabsError}</p>}
+                {!liveCabs && !cabsError && <p role="status">Loading drivers...</p>}
+                {liveCabs && (
+                  <PaginatedList rows={pickerCabs} label="Drivers" filterKey={`${query}:${serviceArea}:${pickerTab}`}>
+                    {(pageDrivers) => (
+                      <div className="dashboard-table-scroll">
+                        <table className="dashboard-table admin-table payment-picker-table">
+                          <thead><tr><th scope="col">Driver</th><th scope="col">Vehicle</th><th scope="col">Service area</th><th scope="col">Action</th></tr></thead>
+                          <tbody>
+                            {pageDrivers.map((driver) => (
+                              <tr key={driver.id}>
+                                <th scope="row"><strong>{driver.driver}</strong><span>{driver.id}</span></th>
+                                <td>{driver.car || "No vehicle assigned"}</td>
+                                <td>{driver.area || "—"}</td>
+                                <td>
+                                  <a
+                                    className="button ghost small"
+                                    href={`${adminLink("cab", driver.id)}&payment=1`}
+                                    aria-label={`Select ${driver.driver} for payment`}
+                                    onClick={() => {
+                                      const recent = [driver.id, ...recentDrivers.filter((entry) => entry !== driver.id)].slice(0, 10);
+                                      try { sessionStorage.setItem("adrover-recent-payment-drivers", JSON.stringify(recent)); } catch { /* Storage is optional. */ }
+                                      setRecentDrivers(recent);
+                                    }}
+                                  >Select</a>
+                                </td>
+                              </tr>
+                            ))}
+                            {pageDrivers.length === 0 && <tr><td colSpan={4}>No drivers found.</td></tr>}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </PaginatedList>
+                )}
+              </section>
+            )}
             {section === "cab" && (
               <>
-                <a className="text-link" href={adminLink("cabs")}>
-                  &larr; All cabs & drivers
+                <a className="text-link" href={paymentDetailsRequested ? `${adminLink("cabs")}&pick=payment` : adminLink("cabs")}>
+                  {paymentDetailsRequested ? "← Choose another driver" : "← All cabs & drivers"}
                 </a>
                 {cab ? (
                   <section
                     className="dashboard-panel admin-section"
                     aria-label="Cab driver details"
                   >
-                    <div className="dashboard-panel-heading">
-                      <div>
-                        <h2>Driver & vehicle details</h2>
-                        <p>Driver and vehicle details from the directory.</p>
-                      </div>
-                      <span className="dashboard-panel-tag">{cab.status}</span>
-                    </div>
+                    {paymentDetailsRequested ? (
+                      <>
+                        <ol className="payment-picker-steps" aria-label="Payment steps">
+                          <li><span>1</span> Find driver</li>
+                          <li aria-current="step"><span>2</span> Payment details</li>
+                        </ol>
+                        <p>Selected driver: <strong>{cab.driver}</strong> · {cab.car}</p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="dashboard-panel-heading">
+                          <div>
+                            <h2>Driver & vehicle details</h2>
+                            <p>Driver and vehicle details from the directory.</p>
+                          </div>
+                          <span className="dashboard-panel-tag">{cab.status}</span>
+                        </div>
                     <dl className="view-ad-meta">
                       {[
                         ["Driver name", cab.driver],
@@ -1450,7 +1536,10 @@ export function AdminPortal() {
                         refreshCabs();
                       }}
                     />
+                      </>
+                    )}
                     <section
+                      id="cab-payment-details"
                       className="dashboard-panel admin-section"
                       aria-label="Driver payment details"
                     >
@@ -1531,7 +1620,10 @@ export function AdminPortal() {
                             {cabPayoutHistoryError}
                           </p>
                         )}
-                        {!cabPayoutHistoryLoading && !cabPayoutHistoryError && (
+                        {!cabPayoutHistoryLoading && !cabPayoutHistoryError && cabPayoutHistory?.length === 0 && (
+                          <p className="admin-empty">No previous payments found.</p>
+                        )}
+                        {!cabPayoutHistoryLoading && !cabPayoutHistoryError && !!cabPayoutHistory?.length && (
                           <div className="dashboard-table-scroll">
                             <table className="dashboard-table admin-table">
                               <thead>
@@ -1552,14 +1644,7 @@ export function AdminPortal() {
                                 </tr>
                               </thead>
                               <tbody>
-                                {(cabPayoutHistory ?? []).length === 0 ? (
-                                  <tr>
-                                    <td colSpan={7} className="admin-empty">
-                                      No previous payment details found.
-                                    </td>
-                                  </tr>
-                                ) : (
-                                  (cabPayoutHistory ?? []).map((entry) => {
+                                  {(cabPayoutHistory ?? []).map((entry) => {
                                     const monthText = /^\d{4}-\d{2}$/.test(entry.paymentMonth)
                                       ? new Date(`${entry.paymentMonth}-01`).toLocaleString(
                                           "en-IN",
@@ -1586,8 +1671,7 @@ export function AdminPortal() {
                                         <td>{entry.note || "—"}</td>
                                       </tr>
                                     );
-                                  })
-                                )}
+                                  })}
                               </tbody>
                             </table>
                           </div>

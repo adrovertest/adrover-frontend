@@ -3552,6 +3552,77 @@ footer {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
+.payment-driver-picker {
+  max-width: 100%;
+}
+.payment-picker-steps {
+  display: flex;
+  gap: 24px;
+  padding: 0 0 12px;
+  margin: 20px 0;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+}
+.payment-picker-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.payment-picker-steps li span {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--pale);
+  font-weight: 700;
+}
+.payment-picker-steps li[aria-current="step"] {
+  color: var(--green);
+  font-weight: 700;
+}
+.payment-picker-steps li[aria-current="step"] span {
+  background: var(--green);
+  color: white;
+}
+.payment-picker-search input {
+  width: 100%;
+}
+.payment-picker-search .fine {
+  margin: 6px 0 0;
+}
+.payment-picker-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.payment-picker-filters .field {
+  min-width: min(240px, 100%);
+}
+.payment-picker-clear {
+  padding: 0 0 4px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+}
+.payment-picker-table {
+  min-width: 560px;
+}
+.payment-picker-table tbody th {
+  width: auto;
+}
+@media (max-width: 600px) {
+  .payment-picker-steps {
+    gap: 12px;
+  }
+  .payment-picker-filters .field {
+    width: 100%;
+  }
+}
 .cabs-tabs {
   display: flex;
   align-items: end;
