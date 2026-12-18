@@ -9,10 +9,14 @@ import {
 import { CreateDriver } from "../components/CreateDriver";
 import { EditDriver } from "../components/EditDriver";
 import {
-  getDriverOperations,
+  approveDriver,
+  getAllDriverPayouts,
   getDriverPayoutHistory,
   listDrivers,
+  listInactiveDrivers,
+  rejectDriver,
   saveDriverPaymentDetails,
+  type InactiveDriver,
 } from "../lib/driverAdminApi";
 import type { CabDriver } from "../lib/admin";
 import { approveAdvertisement, getAllAdvertisements } from "../lib/portal";
@@ -254,8 +258,12 @@ export function AdminPortal() {
   const [paymentYear, setPaymentYear] = useState("All years");
   const [status, setStatus] = useState("");
 
-  const [cabsTab, setCabsTab] = useState<"drivers" | "payments">(
-    params.get("tab") === "payments" ? "payments" : "drivers",
+  const [cabsTab, setCabsTab] = useState<"drivers" | "payments" | "approvals">(
+    params.get("tab") === "payments"
+      ? "payments"
+      : params.get("tab") === "approvals"
+        ? "approvals"
+        : "drivers",
   );
   const [pickerTab, setPickerTab] = useState<"all" | "recent">("all");
   const [recentDrivers, setRecentDrivers] = useState<string[]>(() => {
@@ -293,36 +301,84 @@ export function AdminPortal() {
     refresh: refreshCabs,
   } = useClientResource(loadCabs);
   const cabs = liveCabs ?? emptyCabs;
-  const loadCabPayments = useCallback(async () => {
-    if (section !== "cabs" || cabsTab !== "payments") return [];
-    if (cabs.length === 0) return [];
-    const operations = await Promise.all(
-      cabs.map(async (cab) => ({
-        cab,
-        data: await getDriverOperations(cab.id),
-      })),
-    );
-    return operations.flatMap(({ cab, data }) =>
-      data.payouts.map((payout) => ({
-        driverId: cab.id,
-        driver: cab.driver,
-        car: cab.car,
-        transactionId: payout.transactionId,
-        amount: payout.amount,
-        status: payout.status,
-        reference: payout.reference,
-        periodStart: payout.periodStart,
-        periodEnd: payout.periodEnd,
-        paidAt: payout.paidAt,
-      })),
-    );
-  }, [cabs, cabsTab, section]);
+  const loadCabPayments = useCallback(
+    () => section === "cabs" && cabsTab === "payments"
+      ? getAllDriverPayouts()
+      : Promise.resolve([]),
+    [cabsTab, section],
+  );
   const {
-    data: cabPayments,
+    data: payoutRecords,
     loading: cabPaymentsLoading,
     error: cabPaymentsError,
     refresh: refreshCabPayments,
-  } = useClientResource<DriverPaymentRow[]>(loadCabPayments);
+  } = useClientResource(loadCabPayments);
+  const loadInactiveDrivers = useCallback(
+    () =>
+      section === "cabs" && cabsTab === "approvals"
+        ? listInactiveDrivers()
+        : Promise.resolve([] as InactiveDriver[]),
+    [cabsTab, section],
+  );
+  const {
+    data: inactiveDrivers,
+    loading: inactiveDriversLoading,
+    error: inactiveDriversError,
+    refresh: refreshInactiveDrivers,
+  } = useClientResource(loadInactiveDrivers);
+  const [approvalActionId, setApprovalActionId] = useState<string | null>(null);
+  const [approvalError, setApprovalError] = useState("");
+  const [previewLicense, setPreviewLicense] = useState<{
+    name: string;
+    url: string;
+  } | null>(null);
+
+  async function handleApproveDriver(id: string) {
+    setApprovalActionId(id);
+    setApprovalError("");
+    try {
+      await approveDriver(id);
+      refreshInactiveDrivers();
+      refreshCabs();
+    } catch (err) {
+      setApprovalError(
+        err instanceof Error ? err.message : "Could not approve driver.",
+      );
+    } finally {
+      setApprovalActionId(null);
+    }
+  }
+
+  async function handleRejectDriver(id: string) {
+    setApprovalActionId(id);
+    setApprovalError("");
+    try {
+      await rejectDriver(id);
+      refreshInactiveDrivers();
+    } catch (err) {
+      setApprovalError(
+        err instanceof Error ? err.message : "Could not reject driver.",
+      );
+    } finally {
+      setApprovalActionId(null);
+    }
+  }
+  const driversById = new Map(cabs.map((driver) => [driver.id, driver]));
+  const cabPayments: DriverPaymentRow[] = (payoutRecords ?? []).map((payout) => {
+    const driver = driversById.get(payout.driverId);
+    return {
+      driverId: payout.driverId,
+      driver: payout.driverName ?? driver?.driver ?? payout.driverId,
+      car: payout.vehicleNumber ?? driver?.car ?? "—",
+      transactionId: payout.transactionId,
+      amount: payout.amount,
+      status: payout.status,
+      reference: payout.reference ?? payout.note,
+      periodStart: payout.paymentMonth,
+      periodEnd: payout.paymentMonth,
+      paidAt: payout.scheduledAt === "-" ? null : payout.scheduledAt,
+    };
+  });
   const loadCabPayoutHistory = useCallback(async () => {
     if (section !== "cab" || !id) return [];
     return getDriverPayoutHistory(id);
@@ -1110,14 +1166,14 @@ export function AdminPortal() {
                         refreshCabs();
                       }}
                     />
-                  ) : (
+                  ) : cabsTab === "payments" ? (
                     <a
                       className="button yellow small cabs-record-payment"
                       href={`${adminLink("cabs")}&pick=payment`}
                     >
                       + Record payment
                     </a>
-                  )}
+                  ) : null}
                 </div>
                 <div
                   className="cabs-tabs"
@@ -1152,6 +1208,21 @@ export function AdminPortal() {
                     }}
                   >
                     <span className="cabs-tab-title">Payments</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className={`cabs-tab-button ${cabsTab === "approvals" ? "is-active" : ""}`}
+                    aria-selected={cabsTab === "approvals"}
+                    aria-pressed={cabsTab === "approvals"}
+                    onClick={() => {
+                      setCabsTab("approvals");
+                      setSearch("");
+                      setApprovalError("");
+                      refreshInactiveDrivers();
+                    }}
+                  >
+                    <span className="cabs-tab-title">Approvals</span>
                   </button>
                 </div>
                 {cabsTab === "drivers" && (
@@ -1410,6 +1481,148 @@ export function AdminPortal() {
                     )}
                   </>
                 )}
+                {cabsTab === "approvals" && (
+                  <>
+                    {(inactiveDriversError || approvalError) && (
+                      <p className="inline-feedback" role="alert">
+                        {approvalError || inactiveDriversError}
+                      </p>
+                    )}
+                    {inactiveDriversLoading ? (
+                      <p className="muted-note">Loading pending approvals...</p>
+                    ) : (
+                      <div className="table-wrap">
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>Driver</th>
+                              <th>Phone</th>
+                              <th>Email</th>
+                              <th>Vehicle</th>
+                              <th>Service area</th>
+                              <th>License image</th>
+                              <th>Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(inactiveDrivers ?? []).length > 0 ? (
+                              (inactiveDrivers ?? []).map((driver) => {
+                                const busy = approvalActionId === driver.id;
+                                const rawFile = (
+                                  driver.licenseImageName ||
+                                  driver.licenseImageUrl ||
+                                  ""
+                                ).split("?")[0];
+                                const extMatch = rawFile.match(/(\.[a-zA-Z0-9]+)$/);
+                                const ext = extMatch ? extMatch[1] : "";
+                                const licenseLabel = `${(driver.fullName || "driver").trim().toLowerCase().replace(/\s+/g, "_")}_license${ext}`;
+                                return (
+                                  <tr key={driver.id}>
+                                    <td>{driver.fullName || "—"}</td>
+                                    <td>{driver.phone || "—"}</td>
+                                    <td>{driver.email || "—"}</td>
+                                    <td>
+                                      {driver.vehicleNumber
+                                        ? driver.vehicleModel
+                                          ? `${driver.vehicleNumber} (${driver.vehicleModel})`
+                                          : driver.vehicleNumber
+                                        : driver.vehicleModel || "—"}
+                                    </td>
+                                    <td>{driver.serviceArea || "—"}</td>
+                                    <td>
+                                      {driver.licenseImageUrl ? (
+                                        <button
+                                          type="button"
+                                          className="text-link"
+                                          onClick={() =>
+                                            setPreviewLicense({
+                                              name: licenseLabel,
+                                              url: driver.licenseImageUrl,
+                                            })
+                                          }
+                                        >
+                                          {licenseLabel}
+                                        </button>
+                                      ) : (
+                                        "—"
+                                      )}
+                                    </td>
+                                    <td>
+                                      <div className="table-actions">
+                                        <button
+                                          type="button"
+                                          className="button yellow small"
+                                          disabled={busy}
+                                          onClick={() =>
+                                            handleApproveDriver(driver.id)
+                                          }
+                                        >
+                                          {busy ? "Working..." : "Approve"}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="button secondary small"
+                                          disabled={busy}
+                                          onClick={() =>
+                                            handleRejectDriver(driver.id)
+                                          }
+                                        >
+                                          Reject
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            ) : (
+                              <tr>
+                                <td colSpan={7} className="empty-table-cell">
+                                  No pending driver approvals.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                    {previewLicense && (
+                      <div
+                        className="modal-backdrop"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={previewLicense.name}
+                        onClick={() => setPreviewLicense(null)}
+                      >
+                        <div
+                          className="modal-card"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <div className="dashboard-panel-heading">
+                            <h3>{previewLicense.name}</h3>
+                            <button
+                              type="button"
+                              className="button secondary small"
+                              onClick={() => setPreviewLicense(null)}
+                            >
+                              Close
+                            </button>
+                          </div>
+                          <img
+                            src={previewLicense.url}
+                            alt={previewLicense.name}
+                            style={{
+                              maxWidth: "100%",
+                              maxHeight: "70vh",
+                              objectFit: "contain",
+                              display: "block",
+                              margin: "0 auto",
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
               </section>
             )}
             {pickingPaymentDriver && (
@@ -1457,7 +1670,7 @@ export function AdminPortal() {
                           <tbody>
                             {pageDrivers.map((driver) => (
                               <tr key={driver.id}>
-                                <th scope="row"><strong>{driver.driver}</strong><span>{driver.id}</span></th>
+                                <th scope="row"><strong>{driver.driver}</strong></th>
                                 <td>{driver.car || "No vehicle assigned"}</td>
                                 <td>{driver.area || "—"}</td>
                                 <td>
@@ -1543,6 +1756,8 @@ export function AdminPortal() {
                       className="dashboard-panel admin-section"
                       aria-label="Driver payment details"
                     >
+                      {paymentDetailsRequested && (
+                        <>
                       <h3>Driver payment details</h3>
                       <form onSubmit={submitCabPayment}>
                         <fieldset disabled={cabPaymentBusy}>
@@ -1611,6 +1826,8 @@ export function AdminPortal() {
                           </p>
                         )}
                         {cabPaymentNotice && <p role="status">{cabPaymentNotice}</p>}
+                        </>
+                      )}
                         <h4>Previous payment details</h4>
                         {cabPayoutHistoryLoading && (
                           <p role="status">Loading previous payment details...</p>

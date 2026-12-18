@@ -7,8 +7,9 @@ const enquiryApiBaseUrl = (
   .replace(/\/$/, "");
 
 function fileMessage(file: File | null) {
-  if (!file) return "";
-  if (!/\.(pdf|jpe?g|png)$/i.test(file.name))
+  if (!file) return "Choose a driving license file.";
+  if (!/\.(pdf|jpe?g|png)$/i.test(file.name) ||
+      (file.type && !["application/pdf", "image/jpeg", "image/png"].includes(file.type)))
     return "Choose a PDF, JPG or PNG file.";
   if (file.size > 5 * 1024 * 1024) return "The file must be 5 MB or smaller.";
   return "";
@@ -33,37 +34,25 @@ export function Partner() {
       return;
     }
 
-    const fullName = value("fullName");
-    const city = value("city");
-    const partnerType = "Driver / Cab owner";
-    const vehicleRegistration = value("vehicleRegistration");
-    const message = [
-      `Driver partner enquiry\nCity: ${city}\nPartner type: ${partnerType}\nVehicle registration: ${vehicleRegistration || "Not provided"}`,
-      value("message"),
-      licence ? `Licence file selected: ${licence.name} (not uploaded)` : "",
-    ]
-      .filter(Boolean)
-      .join("\n\n");
+    const fieldNames = ["fullName", "phone", "email", "vehicleNumber", "vehicleModel", "city", "message"] as const;
+    if (fieldNames.some((name) => !value(name))) {
+      setError("Please complete all required fields.");
+      setStatus("");
+      return;
+    }
+    const payload = new FormData();
+    for (const name of fieldNames) payload.append(name, value(name));
+    if (!licence) return;
+    payload.append("licenseFile", licence);
 
     setBusy(true);
     setError("");
     setStatus("");
     try {
-      const response = await fetch(`${enquiryApiBaseUrl}/api/inquiries`, {
+      const response = await fetch(`${enquiryApiBaseUrl}/api/v1/drivers/enquiry`, {
         method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name: fullName,
-          business: partnerType,
-          email: "",
-          phone: value("mobile"),
-          goal: "Driver / Cab owner partnership",
-          message,
-          format: "Driver Partner",
-        }),
+        headers: { Accept: "application/json" },
+        body: payload,
       });
       const result: unknown = await response.json().catch(() => null);
       if (!response.ok) {
@@ -77,26 +66,20 @@ export function Partner() {
             : `The enquiry could not be submitted (HTTP ${response.status}).`,
         );
       }
-      if (
-        typeof result !== "object" ||
-        result === null ||
-        !("status" in result) ||
-        !["accepted", "saved_notification_failed", "simulated"].includes(
-          String(result.status),
-        )
-      ) {
-        throw new Error(
-          "The server did not confirm the enquiry status. Please contact the team before trying again.",
-        );
+      const body = typeof result === "object" && result !== null
+        ? (result as Record<string, unknown>)
+        : null;
+      if (body && (body.success === false || body.status === "failed" || body.status === "error")) {
+        throw new Error(typeof body.message === "string" ? body.message : "The enquiry could not be submitted. Please try again.");
       }
       form.reset();
       setLicence(null);
       setStatus(
-        result.status === "accepted"
-          ? "Enquiry sent successfully. Our team will be in touch."
-          : result.status === "simulated"
+        body?.status === "saved_notification_failed"
+          ? "Your enquiry was saved, but its notification could not be confirmed. Please do not submit it again."
+          : body?.status === "simulated"
             ? "Your enquiry was saved in test mode. No message was sent."
-            : "Your enquiry was saved, but its notification could not be confirmed. Please do not submit it again.",
+            : "Enquiry sent successfully. Our team will be in touch.",
       );
     } catch (failure) {
       setError(
@@ -165,7 +148,11 @@ export function Partner() {
             </div>
             <div className="field">
               <label htmlFor="partner-mobile">Mobile number *</label>
-              <input id="partner-mobile" name="mobile" type="tel" autoComplete="tel" inputMode="tel" pattern="[+0-9() -]{7,20}" maxLength={20} placeholder="Enter your mobile number" required />
+              <input id="partner-mobile" name="phone" type="tel" autoComplete="tel" inputMode="tel" pattern="[+0-9() -]{7,20}" maxLength={20} placeholder="Enter your mobile number" required />
+            </div>
+            <div className="field">
+              <label htmlFor="partner-email">Email address *</label>
+              <input id="partner-email" name="email" type="email" autoComplete="email" maxLength={254} placeholder="Enter your email address" required />
             </div>
             <div className="field">
               <label htmlFor="partner-city">City *</label>
@@ -176,15 +163,21 @@ export function Partner() {
               </select>
             </div>
             <div className="field">
-              <label htmlFor="partner-registration">Vehicle registration number</label>
-              <input id="partner-registration" name="vehicleRegistration" autoComplete="off" maxLength={20} placeholder="e.g., TG 09 AB 1234" />
+              <label htmlFor="partner-registration">Vehicle registration number *</label>
+              <input id="partner-registration" name="vehicleNumber" autoComplete="off" maxLength={20} placeholder="e.g., TG 09 AB 1234" required />
+            </div>
+            <div className="field">
+              <label htmlFor="partner-vehicle-model">Car model *</label>
+              <input id="partner-vehicle-model" name="vehicleModel" autoComplete="off" maxLength={100} placeholder="e.g., Maruti Swift" required />
             </div>
             <div className="field partner-field-full">
-              <label htmlFor="partner-licence">Upload driving license</label>
+              <label htmlFor="partner-licence">Upload driving license *</label>
               <input
                 className="partner-file-input"
                 id="partner-licence"
+                name="licenseFile"
                 type="file"
+                required
                 accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                 onChange={(event) => {
                   setLicence(event.target.files?.[0] ?? null);
@@ -195,14 +188,10 @@ export function Partner() {
                 <span className="partner-upload-icon" aria-hidden="true">↑</span>
                 <span><strong>{licence ? licence.name : "Choose file"}</strong><small>PDF, JPG or PNG · Max 5 MB</small></span>
               </label>
-              <p className="fine partner-upload-note">
-                The current enquiry service does not accept file uploads. If you
-                select a file, our team will request it separately.
-              </p>
-            </div>
-            <div className="field partner-field-full">
-              <label htmlFor="partner-message">Message (optional)</label>
-              <textarea id="partner-message" name="message" maxLength={2000} placeholder="Write your message here..." />
+              </div>
+              <div className="field partner-field-full">
+                <label htmlFor="partner-message">Message *</label>
+                <textarea id="partner-message" name="message" maxLength={2000} placeholder="Write your message here..." required />
             </div>
           </div>
           <label className="partner-consent">

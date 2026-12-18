@@ -135,6 +135,75 @@ export async function listDrivers(): Promise<CabDriver[]> {
   return (data as BackendDriver[]).map(toCabDriver);
 }
 
+export type InactiveDriver = {
+  id: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  vehicleNumber: string;
+  vehicleModel: string;
+  serviceArea: string;
+  licenseImageUrl: string;
+  licenseImageName: string;
+};
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function toInactiveDriver(raw: unknown): InactiveDriver {
+  const r = isRecord(raw) ? raw : {};
+  const licenseImageUrl =
+    asString(r.licenseImageUrl) ||
+    asString(r.licenseImage) ||
+    asString(r.licenseUrl) ||
+    asString(r.license);
+  const derivedName = licenseImageUrl
+    ? licenseImageUrl.split("/").pop()?.split("?")[0] ?? "license-image"
+    : "";
+  const licenseImageName =
+    asString(r.licenseImageName) ||
+    asString(r.licenseFileName) ||
+    asString(r.fileName) ||
+    derivedName;
+
+  return {
+    id: asString(r.id),
+    fullName: asString(r.fullName) || asString(r.name) || asString(r.driver),
+    phone: asString(r.phone),
+    email: asString(r.email),
+    vehicleNumber: asString(r.vehicleNumber) || asString(r.car),
+    vehicleModel: asString(r.vehicleModel) || asString(r.model),
+    serviceArea: asString(r.serviceArea) || asString(r.area),
+    licenseImageUrl,
+    licenseImageName,
+  };
+}
+
+/** Loads inactive/pending-approval drivers from /api/v1/drivers/inactive. */
+export async function listInactiveDrivers(): Promise<InactiveDriver[]> {
+  const data = await send("/inactive", { method: "GET" });
+  const list = Array.isArray(data)
+    ? data
+    : isRecord(data) && Array.isArray(data.drivers)
+      ? data.drivers
+      : isRecord(data) && Array.isArray(data.items)
+        ? data.items
+        : null;
+  if (!list) {
+    throw new Error("The inactive drivers list could not be loaded.");
+  }
+  return list.map(toInactiveDriver);
+}
+
+export async function approveDriver(id: string): Promise<void> {
+  await send(`/${encodeURIComponent(id)}/approve`, { method: "POST" });
+}
+
+export async function rejectDriver(id: string): Promise<void> {
+  await send(`/${encodeURIComponent(id)}/reject`, { method: "POST" });
+}
+
 /** Creates a driver with a one-time generated password; only its hash is stored. */
 export async function saveNewDriver(
   input: Omit<CabDriver, "id">,
@@ -270,6 +339,96 @@ export type DriverPayoutHistoryEntry = {
   note: string | null;
   scheduledAt: string;
 };
+
+export type DriverPayoutRecord = DriverPayoutHistoryEntry & {
+  driverId: string;
+  driverName: string | null;
+  vehicleNumber: string | null;
+  status: string;
+  reference: string | null;
+};
+
+export async function getAllDriverPayouts(): Promise<DriverPayoutRecord[]> {
+  const data = await send("/payouts", { method: "GET" });
+  const list = Array.isArray(data)
+    ? data
+    : isRecord(data) && Array.isArray(data.items)
+      ? data.items
+      : isRecord(data) && Array.isArray(data.payouts)
+        ? data.payouts
+        : null;
+  if (!list) throw new Error("Driver payouts could not be loaded.");
+
+  return list.map((entry) => {
+    if (!isRecord(entry)) throw new Error("Driver payouts response was invalid.");
+    const driverId =
+      typeof entry.driverId === "string"
+        ? entry.driverId
+        : typeof entry.driverID === "string"
+          ? entry.driverID
+          : typeof entry.driver === "object" && entry.driver !== null && "id" in entry.driver && typeof entry.driver.id === "string"
+            ? entry.driver.id
+            : "";
+    const driverRecord = isRecord(entry.driver) ? entry.driver : null;
+    const driverName =
+      typeof entry.driverName === "string"
+        ? entry.driverName
+        : typeof entry.driverFullName === "string"
+          ? entry.driverFullName
+          : driverRecord && typeof driverRecord.fullName === "string"
+            ? driverRecord.fullName
+            : null;
+    const vehicleNumber =
+      typeof entry.vehicleNumber === "string"
+        ? entry.vehicleNumber
+        : typeof entry.car === "string"
+          ? entry.car
+          : driverRecord && typeof driverRecord.vehicleNumber === "string"
+            ? driverRecord.vehicleNumber
+            : null;
+    const paymentMonth =
+      typeof entry.paymentMonth === "string" && entry.paymentMonth
+        ? entry.paymentMonth
+        : typeof entry.month === "string" && entry.month
+          ? entry.month
+          : "";
+    const transactionId =
+      typeof entry.transactionId === "string"
+        ? entry.transactionId
+        : typeof entry.paymentId === "string"
+          ? entry.paymentId
+          : "";
+    const amountValue = entry.amount ?? entry.paymentAmount ?? entry.payoutAmount ?? null;
+    const amount = typeof amountValue === "number"
+      ? amountValue
+      : typeof amountValue === "string"
+        ? Number(amountValue)
+        : NaN;
+    const scheduledAtValue = entry.scheduledAt ?? entry.paymentDate ?? entry.paidAt ?? null;
+    const scheduledAt = typeof scheduledAtValue === "string" && scheduledAtValue ? scheduledAtValue : "-";
+    const note = typeof entry.note === "string"
+      ? entry.note
+      : typeof entry.reference === "string"
+        ? entry.reference
+        : null;
+    const status = typeof entry.status === "string" ? entry.status : "";
+    if (!driverId || !paymentMonth || !transactionId || !Number.isFinite(amount)) {
+      throw new Error("Driver payouts response was invalid.");
+    }
+    return {
+      driverId,
+      driverName,
+      vehicleNumber,
+      paymentMonth,
+      transactionId,
+      amount,
+      note,
+      scheduledAt,
+      status,
+      reference: typeof entry.reference === "string" ? entry.reference : null,
+    };
+  });
+}
 
 export async function getDriverPayoutHistory(
   id: string,
