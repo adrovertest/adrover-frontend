@@ -12,12 +12,10 @@ import { PortalGreeting } from "./PortalGreeting";
 
 const navigation = [
   ["index.html", "Home"],
-  ["pricing.html", "Pricing"],
   ["register/", "Register"],
   ["partner/", "Partner with Us"],
   ["contact.html", "Contact us"],
   ["login.html", "Log in"],
-  ["driver-login.html", "Driver login"],
 ] as const;
 
 function Logo() {

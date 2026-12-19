@@ -17,17 +17,17 @@ export function Contact() {
               <article className="contact-card">
                 <span className="pending">PHONE</span>
                 <h3>Call Adrover</h3>
-                <a className="text-link" href="tel:+919121787555">
+                <p style={{ margin: "0 0 6px", fontWeight: 600 }}>
                   +91 91217 87555
-                </a>
+                </p>
                 <p>Mon – Sat, 9:00 AM – 7:00 PM IST.</p>
               </article>
               <article className="contact-card">
                 <span className="pending">EMAIL</span>
                 <h3>Business email</h3>
-                <a className="text-link" href="mailto:admin@adrover.in">
+                <p style={{ margin: "0 0 6px", fontWeight: 600 }}>
                   admin@adrover.in
-                </a>
+                </p>
                 <p>
                   For campaign briefs, creative requirements and quotations.
                 </p>

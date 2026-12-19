@@ -97,6 +97,36 @@ export function Login() {
             </p>
           </form>
 
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "12px",
+              margin: "14px 0",
+              color: "var(--muted, #64748b)",
+              fontSize: "0.78rem",
+              fontWeight: 600,
+              letterSpacing: "0.06em",
+            }}
+          >
+            <span style={{ flex: 1, height: "1px", background: "var(--line, #e2e8f0)" }} />
+            <span>OR</span>
+            <span style={{ flex: 1, height: "1px", background: "var(--line, #e2e8f0)" }} />
+          </div>
+
+          <a
+            href="driver-login.html"
+            className="button secondary login-submit"
+            style={{
+              width: "100%",
+              justifyContent: "center",
+              gap: "8px",
+              marginBottom: "14px",
+            }}
+          >
+            <span>Sign in as a Driver</span>
+          </a>
+
           <div className="login-create">
             <span>New to Adrover?</span>
             <a href="pricing.html#planner">Plan a campaign</a>
