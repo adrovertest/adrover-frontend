@@ -12,6 +12,7 @@ import { moneyFormat, numberFormat, tomorrowInIndia } from "../lib/campaign";
 import { requestDownload } from "../lib/download";
 import { getDashboardDraftUrl } from "../lib/portal";
 import { payForCampaign } from "../lib/campaignPaymentApi";
+import { TermsConsentModal } from "../components/TermsConsentModal";
 import { getClientAccess } from "../lib/clientAccess";
 import { AdminCampaignPayment } from "../components/AdminCampaignPayment";
 import {
@@ -159,8 +160,16 @@ export function ClientViewAd() {
       ].join("\n"),
     );
   }
-  async function pay() {
+  const [showTerms, setShowTerms] = useState(false);
+
+  function pay() {
     if (!ad || paying) return;
+    setShowTerms(true);
+  }
+
+  async function executePayment() {
+    if (!ad || paying) return;
+    setShowTerms(false);
     setPaying(true);
     setPaymentMessage("");
     setPaymentError("");
@@ -570,6 +579,11 @@ export function ClientViewAd() {
           </>
         )}
       </div>
+      <TermsConsentModal
+        open={showTerms}
+        onAgree={() => void executePayment()}
+        onDisagree={() => setShowTerms(false)}
+      />
     </section>
   );
 }

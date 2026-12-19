@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { PortalSidebar } from "../components/PortalSidebar";
 import { VideoPreview } from "../components/VideoPreview";
 import {
@@ -9,6 +9,7 @@ import {
   uploadAdvertisementImage,
 } from "../lib/advertisementApi";
 import { payForCampaign } from "../lib/campaignPaymentApi";
+import { TermsConsentModal } from "../components/TermsConsentModal";
 import { dailyPlaysStep, isValidDailyPlays, tomorrowInIndia } from "../lib/campaign";
 import { getDashboardDraftUrl, getDemoEmail, getSavedProfile } from "../lib/portal";
 import { getClientAccess } from "../lib/clientAccess";
@@ -89,6 +90,8 @@ function getCreateAdSavedProfile() {
 }
 
 export function CreateAd() {
+  const [showTerms, setShowTerms] = useState(false);
+  const termsResolverRef = useRef<((agreed: boolean) => void) | null>(null);
   const clientAccess = getClientAccess();
   const [brand, setBrand] = useState(() => clientAccess ? "" : getCreateAdDefaults().brand);
   const [targetArea, setTargetArea] = useState(() => clientAccess ? "" : getCreateAdDefaults().targetArea);
@@ -477,6 +480,14 @@ export function CreateAd() {
         consent: reviewConsent,
       });
       await getRegistrationDraft(draftId);
+
+      const agreed = await new Promise<boolean>((resolve) => {
+        termsResolverRef.current = resolve;
+        setShowTerms(true);
+      });
+      if (!agreed) {
+        return;
+      }
 
       const payment = await payForCampaign(
         draftId,
@@ -1110,6 +1121,19 @@ export function CreateAd() {
           </div>
         </section>
       </div>
+      <TermsConsentModal
+        open={showTerms}
+        onAgree={() => {
+          setShowTerms(false);
+          termsResolverRef.current?.(true);
+          termsResolverRef.current = null;
+        }}
+        onDisagree={() => {
+          setShowTerms(false);
+          termsResolverRef.current?.(false);
+          termsResolverRef.current = null;
+        }}
+      />
     </section>
   );
 }

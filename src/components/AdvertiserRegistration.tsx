@@ -19,6 +19,7 @@ import {
   numberFormat,
 } from "../lib/campaign";
 import { payForCampaign } from "../lib/campaignPaymentApi";
+import { TermsConsentModal } from "./TermsConsentModal";
 import {
   AuthRequestError,
   checkRegistrationContact,
@@ -684,7 +685,9 @@ export function AdvertiserRegistration({
     }
   }
 
-  async function pay() {
+  const [showTerms, setShowTerms] = useState(false);
+
+  function pay() {
     if (
       !plan ||
       busy ||
@@ -694,6 +697,13 @@ export function AdvertiserRegistration({
       !validateRegistration()
     )
       return;
+    setError("");
+    setShowTerms(true);
+  }
+
+  async function executePayment() {
+    if (!plan || !campaignId) return;
+    setShowTerms(false);
     setError("");
     setPaying(true);
     window.clearTimeout(saveTimer.current);
@@ -1714,6 +1724,11 @@ export function AdvertiserRegistration({
           wizard
         )}
       </div>
+      <TermsConsentModal
+        open={showTerms}
+        onAgree={() => void executePayment()}
+        onDisagree={() => setShowTerms(false)}
+      />
     </dialog>
   );
 }
